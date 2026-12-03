@@ -60,6 +60,7 @@
   .card .c { font-size:12px; font-variant-numeric:tabular-nums; }
   /* 表格在框內上下左右捲動，標題列與日期欄固定 */
   .wrap { overflow:auto; max-height:70vh; max-height:70dvh; background:var(--card); border:1px solid var(--line); border-radius:10px; -webkit-overflow-scrolling:touch; }
+  .wrap table { border-collapse:separate; border-spacing:0; }
   .wrap thead th { position:sticky; top:0; z-index:2; box-shadow:inset 0 -1px 0 var(--line); }
   .wrap thead tr.r2 th { top:var(--h1, 30px); }
   .wrap thead th.d { left:0; z-index:4; }
@@ -92,6 +93,10 @@
   .lgrow .ttl { font-size:14px; font-weight:700; margin-right:auto; }
   .lgrow .big { font-size:18px; font-weight:800; font-variant-numeric:tabular-nums; }
   .lgrow .bigk { font-size:12px; color:var(--muted); margin-left:6px; }
+  .ctabs { display:flex; gap:0; margin:0 0 8px; border:1px solid var(--line); border-radius:9px; overflow:hidden; }
+  .ctabs button { flex:1; min-width:0; padding:6px 2px; border:0; border-radius:0; background:var(--card); color:var(--muted); font-size:12px; font-weight:600; white-space:nowrap; }
+  .ctabs button + button { border-left:1px solid var(--line); }
+  .ctabs button.on { background:var(--accent); color:#fff; }
   .lgb { font-size:12px; font-weight:500; padding:2px 8px; border-radius:12px; border:1px solid var(--line); background:var(--card); color:var(--fg); cursor:pointer; white-space:nowrap; }
   .lgb i { display:inline-block; width:10px; height:10px; border-radius:2px; vertical-align:-1px; margin-right:5px; }
   .lgb[data-k="idx"] i { height:3px; width:12px; vertical-align:3px; }
@@ -137,7 +142,7 @@
     <button class="ghost icon" id="menu" title="設定" aria-label="設定">☰</button>
     <div id="panel" hidden>
       <button class="ghost" id="csv">⬇ 下載 CSV</button>
-      <label class="chk"><input type="checkbox" id="showAll"> 顯示全月（表格欄位＋圖表）</label>
+      <label class="chk"><input type="checkbox" id="showAll"> 表格顯示全月欄位</label>
       <label class="chk"><input type="checkbox" id="showBS"> 表格顯示近月買方／賣方明細</label>
       <label class="chk"><input type="checkbox" id="showK"> 表格顯示加權指數／漲跌</label>
       <label class="chk"><input type="checkbox" class="vis" data-k="idx"> 圖表顯示加權指數收盤線</label>
@@ -310,7 +315,7 @@ function summary(days) {
   if (scc.n >= 2) st.push("買權連" + scc.n + "日" + (scc.s < 0 ? "加賣" : "回補"));
   if (spp.n >= 2) st.push("賣權連" + spp.n + "日" + (spp.s < 0 ? "加賣" : "回補"));
   return '<div class="hd"><b>10特主力方向 ' + L.date.slice(5) + (L.settle ? ' <span class="st">結算</span>' : "") + '</b><span class="tag dir ' + a.c + '">' + a.v + "</span>" +
-      (L.close != null ? '<span class="ix">加權 ' + fmt(Math.round(L.close)) + ' <span class="' + cls(L.change) + '">' + chgTxt(L.change == null ? null : Math.round(L.change)) + "</span></span>" : "") + "</div>" +
+      (L.close != null ? '<span class="ix">' + (IDX_NAME === "加權指數" ? "加權 " : "台指期 ") + fmt(Math.round(L.close)) + ' <span class="' + cls(L.change) + '">' + chgTxt(L.change == null ? null : Math.round(L.change)) + "</span></span>" : "") + "</div>" +
     '<div class="say">' + say + "</div>" +
     '<table class="mini"><thead><tr><th></th><th></th><th>全月 / Δ</th><th>近月 / Δ</th></tr></thead><tbody>' +
       row("期貨", "fut", it("期貨")) + row("買權", "call", it("買權")) + row("賣權", "put", it("賣權")) + "</tbody></table>" +
@@ -319,6 +324,7 @@ function summary(days) {
 
 function render(days) {
   last = days;
+  IDX_NAME = days.some(function (r) { return r.idxSrc === "TX"; }) && !days.some(function (r) { return r.idxSrc === "TWSE"; }) ? "台指期收盤" : "加權指數";
   var showAll = $("showAll").checked, showBS = $("showBS").checked, showK = $("showK").checked && days.some(function (r) { return r.close != null; });
   var groups = GROUPS.filter(function (g) { return showAll || !g.all; });
 
@@ -365,34 +371,62 @@ function render(days) {
 }
 
 // ---------- 圖表 ----------
+var IDX_NAME = "加權指數";
 var CHARTS = [
-  { id: "cFutNear", t: "十特近月台指期 OI（口）", fut: "futNear" },
-  { id: "cOptNear", t: "十特近月選擇權 OI（口）", call: "callNear", put: "putNear" },
-  { id: "cFutAll", t: "十特全月台指期 OI（口）", fut: "futAll", all: 1 },
-  { id: "cOptAll", t: "十特全月選擇權 OI（口）", call: "callAll", put: "putAll", all: 1 },
+  { id: "cFutNear", tab: "期貨近月", t: "十特近月台指期 OI（口）", fut: "futNear" },
+  { id: "cOptNear", tab: "選擇權近月", t: "十特近月選擇權 OI（口）", call: "callNear", put: "putNear" },
+  { id: "cFutAll", tab: "期貨全月", t: "十特全月台指期 OI（口）", fut: "futAll" },
+  { id: "cOptAll", tab: "選擇權全月", t: "十特全月選擇權 OI（口）", call: "callAll", put: "putAll" },
 ];
+// 圖表分頁：一次只畫一張，選擇記在瀏覽器
+var CTAB = 0;
+try { var ct0 = parseInt(localStorage.getItem("top10_ctab"), 10); if (CHARTS[ct0]) CTAB = ct0; } catch (e) {}
 var CW = 0;
 function drawCharts() {
   if (!last) return;
-  var showAll = $("showAll").checked, L = last[last.length - 1], hasIdx = last.some(function (r) { return r.close != null; });
-  var html = "";
-  CHARTS.forEach(function (c) {
-    if (c.all && !showAll) return;
-    var head = c.fut
-      ? '<span class="big ' + cls(L[c.fut]) + '">' + sign(L[c.fut]) + "</span>"
-      : '<span style="white-space:nowrap"><span class="bigk">買權</span> <span class="big ' + cls(L[c.call]) + '">' + sign(L[c.call]) + '</span><span class="bigk">賣權</span> <span class="big ' + cls(L[c.put]) + '">' + sign(L[c.put]) + "</span></span>";
-    var lg = (hasIdx ? '<button type="button" class="lgb" data-k="idx"><i style="background:var(--idx)"></i>加權指數</button>' : "") +
-      (c.fut ? "" : '<button type="button" class="lgb" data-k="call"><i style="background:var(--call)"></i>買權</button><button type="button" class="lgb" data-k="put"><i style="background:var(--put)"></i>賣權</button>');
-    html += '<div class="chart"><div class="lgrow"><span class="ttl">' + c.t + "</span>" + head + '</div><div class="lgrow">' + lg + '</div><div id="' + c.id + '"></div></div>';
+  IDX_NAME = last.some(function (r) { return r.idxSrc === "TX"; }) && !last.some(function (r) { return r.idxSrc === "TWSE"; }) ? "台指期收盤" : "加權指數";
+  var L = last[last.length - 1], hasIdx = last.some(function (r) { return r.close != null; }), c = CHARTS[CTAB];
+  var tabs = '<div class="ctabs" role="tablist">' + CHARTS.map(function (x, i) {
+    return '<button type="button" role="tab" class="' + (i === CTAB ? "on" : "") + '" data-i="' + i + '">' + x.tab + "</button>";
+  }).join("") + "</div>";
+  var head = c.fut
+    ? '<span class="big ' + cls(L[c.fut]) + '">' + sign(L[c.fut]) + "</span>"
+    : '<span style="white-space:nowrap"><span class="bigk">買權</span> <span class="big ' + cls(L[c.call]) + '">' + sign(L[c.call]) + '</span><span class="bigk">賣權</span> <span class="big ' + cls(L[c.put]) + '">' + sign(L[c.put]) + "</span></span>";
+  var lg = (hasIdx ? '<button type="button" class="lgb" data-k="idx"><i style="background:var(--idx)"></i>' + IDX_NAME + "</button>" : "") +
+    (c.fut ? "" : '<button type="button" class="lgb" data-k="call"><i style="background:var(--call)"></i>買權</button><button type="button" class="lgb" data-k="put"><i style="background:var(--put)"></i>賣權</button>');
+  $("charts").innerHTML = '<div class="chart">' + tabs + '<div class="lgrow"><span class="ttl">' + c.t + "</span>" + head + "</div>" +
+    (lg ? '<div class="lgrow">' + lg + "</div>" : "") + '<div id="' + c.id + '"></div></div>';
+  drawOne($(c.id), last, c, hasIdx);
+  document.querySelectorAll("#charts .ctabs button").forEach(function (b) {
+    b.onclick = function () {
+      CTAB = +b.dataset.i;
+      try { localStorage.setItem("top10_ctab", CTAB); } catch (e) {}
+      drawCharts();
+    };
   });
-  $("charts").innerHTML = html;
-  CHARTS.forEach(function (c) { if ($(c.id)) drawOne($(c.id), last, c, hasIdx); });
   document.querySelectorAll("#charts .lgb").forEach(function (b) {
     b.classList.toggle("off", !VIS[b.dataset.k]);
     b.onclick = function (e) { e.preventDefault(); setVis(b.dataset.k, !VIS[b.dataset.k]); };
   });
   CW = $("charts").clientWidth;
 }
+
+// 左右滑動圖表也能切換分頁
+(function () {
+  var sx = null, sy = null;
+  document.addEventListener("touchstart", function (e) {
+    if (!e.target.closest || !e.target.closest("#charts svg")) { sx = null; return; }
+    sx = e.touches[0].clientX; sy = e.touches[0].clientY;
+  }, { passive: true });
+  document.addEventListener("touchend", function (e) {
+    if (sx === null) return;
+    var dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy; sx = null;
+    if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    CTAB = (CTAB + (dx < 0 ? 1 : CHARTS.length - 1)) % CHARTS.length;
+    try { localStorage.setItem("top10_ctab", CTAB); } catch (e2) {}
+    drawCharts();
+  }, { passive: true });
+})();
 
 // 整齊刻度：1、2、2.5、5 × 10^n
 function niceStep(range, n) {
@@ -474,7 +508,7 @@ function drawOne(el, days, c, hasIdx) {
     var i = Math.max(0, Math.min(n - 1, Math.round((px - pl - step / 2) / step))), r = days[i], cx = x(i);
     cv.setAttribute("x1", cx); cv.setAttribute("x2", cx);
     T(1).textContent = r.date + (r.settle ? " 結算" : ""); T(1).style.fontWeight = "600";
-    T(2).textContent = "加權 " + fmt(r.close) + "　" + chgTxt(r.change == null ? null : Math.round(r.change));
+    T(2).textContent = (IDX_NAME === "加權指數" ? "加權 " : "台指期 ") + fmt(r.close) + "　" + chgTxt(r.change == null ? null : Math.round(r.change));
     if (c.fut) { T(3).textContent = "10特淨 " + dz(r, c.fut); T(4).textContent = c.fut === "futNear" ? "買 " + fmt(r.futNearBuy) + "　賣 " + fmt(r.futNearSell) : "買 " + fmt(r.futAllBuy) + "　賣 " + fmt(r.futAllSell); }
     else { T(3).textContent = "買權 " + dz(r, c.call); T(4).textContent = "賣權 " + dz(r, c.put); T(5).textContent = "近月 " + (r.near || "-"); }
     var tx = cx + 12; if (tx + TW > W - 2) tx = cx - TW - 12; if (tx < 2) tx = 2;
