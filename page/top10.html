@@ -52,14 +52,18 @@
   .card .k { font-size:12px; color:var(--muted); }
   .card .v { font-size:20px; font-weight:700; font-variant-numeric:tabular-nums; }
   .card .c { font-size:12px; font-variant-numeric:tabular-nums; }
-  .wrap { overflow-x:auto; background:var(--card); border:1px solid var(--line); border-radius:10px; }
+  /* 表格在框內上下左右捲動，標題列與日期欄固定 */
+  .wrap { overflow:auto; max-height:70vh; max-height:70dvh; background:var(--card); border:1px solid var(--line); border-radius:10px; -webkit-overflow-scrolling:touch; }
+  .wrap thead th { position:sticky; top:0; z-index:2; box-shadow:inset 0 -1px 0 var(--line); }
+  .wrap thead tr.r2 th { top:var(--h1, 30px); }
+  .wrap thead th.d { left:0; z-index:4; }
   table { border-collapse:collapse; width:100%; font-size:13px; line-height:1.3; white-space:nowrap; }
-  th { background:var(--th-bg); color:var(--th-fg); padding:7px 8px; font-weight:600; font-size:12px; border-bottom:1px solid var(--line); }
+  th { background:var(--th-bg); color:var(--th-fg); padding:7px 8px; font-weight:600; font-size:12px; }
   th.grp { border-left:1px solid var(--line); }
   td { padding:5px 8px; text-align:right; border-top:1px solid var(--grid); font-variant-numeric:tabular-nums; }
   td.gl { border-left:1px solid var(--grid); }
   tbody tr:hover td { background:var(--grid); }
-  td.d { text-align:center; font-weight:600; color:var(--muted); position:sticky; left:0; background:var(--card); }
+  td.d { text-align:center; font-weight:600; color:var(--muted); position:sticky; left:0; z-index:1; background:var(--card); box-shadow:inset -1px 0 0 var(--line); }
   th.d { position:sticky; left:0; }
   td.cl { background:var(--c-close); font-weight:600; }
   tbody tr:hover td.cl { background:var(--c-close); }
@@ -88,10 +92,20 @@
   .rt-short { background:var(--down-soft); color:var(--down); box-shadow:inset 0 0 0 1px var(--down); }
   .rt-na { background:var(--chip); color:var(--chip-fg); }
   td.c { text-align:center; }
-  #sum { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px 14px; margin:0 0 10px; font-size:13px; line-height:1.7; }
-  #sum .sumhd { font-size:14px; margin-bottom:4px; }
-  #sum .chips { display:flex; flex-wrap:wrap; gap:4px 10px; align-items:center; margin:2px 0 4px; }
-  #sum .m, .m { color:var(--muted); font-size:12px; }
+  #sum { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px 12px; margin:0 0 10px; }
+  #sum .hd { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  #sum .hd b { font-size:14px; }
+  #sum .dir { font-size:15px; font-weight:800; padding:2px 12px; border-radius:12px; }
+  #sum .ix { margin-left:auto; font-size:12px; color:var(--muted); font-variant-numeric:tabular-nums; }
+  #sum .say { margin:8px 0 8px; font-size:14px; line-height:1.5; }
+  #sum table.mini { width:100%; font-size:13px; }
+  #sum table.mini th { background:none; color:var(--muted); font-weight:500; font-size:11px; padding:2px 6px; text-align:right; }
+  #sum table.mini td { border-top:1px solid var(--grid); padding:5px 6px; }
+  #sum table.mini td.k { text-align:left; color:var(--fg); font-weight:600; }
+  #sum table.mini td.a { text-align:left; }
+  #sum table.mini small { display:block; font-size:11px; }
+  #sum .foot { margin-top:6px; font-size:11px; color:var(--muted); line-height:1.5; }
+  .m { color:var(--muted); font-size:12px; }
   .guide { margin-top:10px; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px 14px 12px; font-size:13px; line-height:1.6; }
   .guide h2 { font-size:13px; margin:0 0 6px; }
   .guide .m { color:var(--muted); font-size:12px; }
@@ -117,7 +131,6 @@
   </div>
   <div id="msg"></div>
   <div id="sum" hidden></div>
-  <div class="cards" id="cards" hidden></div>
   <div class="wrap" id="out" hidden></div>
   <div id="charts"></div>
   <div class="guide">
@@ -237,26 +250,45 @@ function streak(days, k) {
   }
   return { n: n, s: s0 };
 }
+// 主力方向：一個結論＋一句話＋三列小表
+var SAY = {
+  "偏多": "主力偏多，留意上漲", "略偏多": "主力略偏多", "多空分歧": "多空動作互相抵銷，方向不明",
+  "略偏空": "主力略偏空", "偏空": "主力偏空，留意下跌", "按兵不動": "主力沒有明顯動作"
+};
+function shortAct(x) { // 期貨／買權／賣權 的簡短動作
+  return x.t.replace("加碼多單", "增多").replace("減碼多單", "減多").replace("加碼空單", "增空").replace("回補空單", "減空")
+    .replace("期貨空翻多", "翻多").replace("期貨多翻空", "翻空").replace(/^(期貨|買權|賣權)持平$/, "持平")
+    .replace("加賣買權", "加賣").replace("回補買權", "回補").replace("加買買權", "加買")
+    .replace("加賣賣權", "加賣").replace("回補賣權", "回補").replace("加買賣權", "加買");
+}
 function summary(days) {
   var L = days[days.length - 1], a = act(L);
-  var chip = function (x) {
-    var cl = x.s > 0 ? "rt-long" : x.s < 0 ? "rt-short" : "rt-na";
-    return '<span class="tag ' + cl + '">' + x.t + " " + sign(x.d) + "</span>" + (x.why ? '<span class="m"> ' + x.why + "</span>" : "");
+  var moves = a.items.filter(function (x) { return x.s; }).map(function (x) { return x.k + shortAct(x) + (x.why ? "（" + x.why + "）" : ""); });
+  var say = (moves.length ? moves.join("、") + " → " : "") + SAY[a.v];
+  // 部位結構一句（看存量）
+  var sc = L.callAll < 0 ? -L.callAll : 0, sp = L.putAll < 0 ? -L.putAll : 0, tone = "";
+  if (sc > 2 * Math.max(sp, 1) && sc >= 3000) tone = "賣買權為主，看「不漲」";
+  else if (sp > 2 * Math.max(sc, 1) && sp >= 3000) tone = "賣賣權為主，看「不跌」";
+  else if (sc >= 3000 && sp >= 3000) tone = "買賣權都賣，看區間整理";
+  var base = "期貨" + (L.futAll > 0 ? "淨多" : L.futAll < 0 ? "淨空" : "中性") + (tone ? "＋" + tone : "");
+  var row = function (name, k, it) {
+    var c1 = L[k + "All"], d1 = L[k + "AllChg"], c2 = L[k + "Near"], d2 = L[k + "NearChg"];
+    var tag = it ? '<span class="tag ' + (it.s > 0 ? "rt-long" : it.s < 0 ? "rt-short" : "rt-na") + '">' + shortAct(it) + "</span>" : "";
+    return '<tr><td class="k">' + name + '</td><td class="a">' + tag + "</td>" +
+      '<td class="' + cls(c1) + '">' + sign(c1) + '<small class="' + cls(d1) + '">' + chgTxt(d1) + "</small></td>" +
+      '<td class="' + cls(c2) + '">' + sign(c2) + '<small class="' + (d2 == null ? "m" : cls(d2)) + '">' + (d2 == null && L.rollover ? "換月" : chgTxt(d2)) + "</small></td></tr>";
   };
-  var sf = streak(days, "futAllChg"), sc = streak(days, "callAllChg"), sp = streak(days, "putAllChg"), st = [];
-  if (sf.n >= 2) st.push("期貨連 " + sf.n + " 日" + (sf.s > 0 ? "增多" : "減多／增空"));
-  if (sc.n >= 2) st.push("買權連 " + sc.n + " 日" + (sc.s < 0 ? "加賣" : "回補／加買"));
-  if (sp.n >= 2) st.push("賣權連 " + sp.n + " 日" + (sp.s < 0 ? "加賣" : "回補／加買"));
-  var ctx = context(L, a);
-  var near = L.settle ? "今日結算，近月已換成 " + L.near + "：近月買權 " + sign(L.callNear) + "、賣權 " + sign(L.putNear) + "、期貨 " + sign(L.futNear) + " 口"
-    : "近月：期貨 " + sign(L.futNear) + "、買權 " + sign(L.callNear) + "、賣權 " + sign(L.putNear);
-  return '<div class="sumhd"><b>10特行為判讀 ' + L.date.slice(5) + '</b> <span class="tag ' + a.c + '">' + a.v + "</span>" +
-    (L.change != null ? '<span class="m">　加權 ' + fmt(L.close) + ' <span class="' + cls(L.change) + '">' + chgTxt(Math.round(L.change)) + "</span></span>" : "") + "</div>" +
-    '<div class="chips">' + a.items.map(chip).join("") + "</div>" +
-    (ctx ? '<div class="ln">📍 ' + ctx + "</div>" : "") +
-    '<div class="ln">📦 ' + structure(L) + "</div>" +
-    (st.length ? '<div class="ln">🔁 ' + st.join("、") + "</div>" : "") +
-    '<div class="ln m">' + near + "（判讀以全月為準，期貨增減 &lt;" + TH.fut + "、選擇權 &lt;" + TH.opt + " 口視為持平）</div>";
+  var it = function (k) { return a.items.filter(function (x) { return x.k === k; })[0]; };
+  var sf = streak(days, "futAllChg"), scc = streak(days, "callAllChg"), spp = streak(days, "putAllChg"), st = [];
+  if (sf.n >= 2) st.push("期貨連" + sf.n + "日" + (sf.s > 0 ? "增多" : "減多"));
+  if (scc.n >= 2) st.push("買權連" + scc.n + "日" + (scc.s < 0 ? "加賣" : "回補"));
+  if (spp.n >= 2) st.push("賣權連" + spp.n + "日" + (spp.s < 0 ? "加賣" : "回補"));
+  return '<div class="hd"><b>10特主力方向 ' + L.date.slice(5) + (L.settle ? ' <span class="st">結算</span>' : "") + '</b><span class="tag dir ' + a.c + '">' + a.v + "</span>" +
+      (L.close != null ? '<span class="ix">加權 ' + fmt(Math.round(L.close)) + ' <span class="' + cls(L.change) + '">' + chgTxt(L.change == null ? null : Math.round(L.change)) + "</span></span>" : "") + "</div>" +
+    '<div class="say">' + say + "</div>" +
+    '<table class="mini"><thead><tr><th></th><th></th><th>全月 / Δ</th><th>近月 / Δ</th></tr></thead><tbody>' +
+      row("期貨", "fut", it("期貨")) + row("買權", "call", it("買權")) + row("賣權", "put", it("賣權")) + "</tbody></table>" +
+    '<div class="foot">結構：' + base + (st.length ? "　｜　" + st.join("、") : "") + "</div>";
 }
 
 function render(days) {
@@ -266,12 +298,7 @@ function render(days) {
 
   $("sum").innerHTML = summary(days); $("sum").hidden = false;
 
-  // 卡片：最新一天
   var L = days[days.length - 1];
-  var card = function (k, v, c) { return '<div class="card"><div class="k">' + k + '</div><div class="v ' + cls(v) + '">' + sign(v) + '</div><div class="c ' + cls(c) + '">Δ ' + chgTxt(c) + "</div></div>"; };
-  $("cards").innerHTML = card("台指期 近月10特", L.futNear, L.futNearChg) + card("買權 近月10特", L.callNear, L.callNearChg) + card("賣權 近月10特", L.putNear, L.putNearChg) +
-    (showAll ? card("台指期 全月10特", L.futAll, L.futAllChg) + card("買權 全月10特", L.callAll, L.callAllChg) + card("賣權 全月10特", L.putAll, L.putAllChg) : "");
-  $("cards").hidden = false;
 
   // 表格（舊 → 新，最新在最底下）
   var h1 = '<tr><th class="d" rowspan="2">日期</th>' + (showK ? '<th rowspan="2">加權</th><th rowspan="2">漲跌</th>' : "");
@@ -283,7 +310,7 @@ function render(days) {
     g.cols.forEach(function (c, j) { h2 += '<th class="' + (j === 0 && !(showBS && g.bs) ? "grp" : "") + '">' + c[0] + "</th>"; });
   });
   h1 += '<th class="grp" rowspan="2">10特行為</th>';
-  var h = "<table><thead>" + h1 + "</tr>" + h2 + "</tr></thead><tbody>";
+  var h = "<table><thead>" + h1 + '</tr>' + h2.replace("<tr>", '<tr class="r2">') + "</tr></thead><tbody>";
   days.forEach(function (r, i) {
     var a = act(r);
     h += '<tr class="' + (i === days.length - 1 ? "latest" : "") + (r.settle ? " settle" : "") + '"><td class="d">' + r.date.slice(5) +
@@ -299,6 +326,10 @@ function render(days) {
   });
   $("out").innerHTML = h + "</tbody></table>";
   $("out").hidden = false;
+  // 第二列標題固定在第一列下方；表格捲到最底（最新一天）
+  var r1 = $("out").querySelector("thead tr");
+  if (r1) $("out").style.setProperty("--h1", r1.getBoundingClientRect().height + "px");
+  $("out").scrollTop = $("out").scrollHeight;
   drawCharts();
   $("msg").className = "";
   $("msg").textContent = days[0].date + " ～ " + L.date + "，共 " + days.length + " 個交易日（近月 " + L.near + "）" + (days.some(function (r) { return r.close != null; }) ? "" : "　※ 未取得加權指數，圖表不畫收盤線");
@@ -472,7 +503,7 @@ function query() {
   }).catch(function (e) {
     if (my !== qid) return;
     if (shown) { $("msg").className = "err"; $("msg").textContent = "更新失敗（顯示的是上次資料）：" + e.message; return; }
-    $("out").hidden = true; $("cards").hidden = true; $("sum").hidden = true; $("charts").innerHTML = ""; last = null;
+    $("out").hidden = true; $("sum").hidden = true; $("charts").innerHTML = ""; last = null;
     $("msg").className = "err"; $("msg").textContent = "失敗：" + e.message;
   }).then(function () { if (my === qid) $("go").disabled = false; });
 }
