@@ -151,8 +151,8 @@
       <button class="ghost" id="csv">⬇ 下載 CSV</button>
       <label class="chk"><input type="checkbox" id="showAll"> 顯示全月（表格欄位＋圖表）</label>
       <label class="chk"><input type="checkbox" id="showBS"> 表格顯示近月買方／賣方明細</label>
-      <label class="chk"><input type="checkbox" id="showK"> 表格顯示加權指數</label>
-      <label class="chk"><input type="checkbox" class="vis" data-k="idx"> 圖表顯示加權指數收盤線</label>
+      <label class="chk"><input type="checkbox" id="showK"> 表格顯示台指期收盤</label>
+      <label class="chk"><input type="checkbox" class="vis" data-k="idx"> 圖表顯示台指期收盤線</label>
     </div>
   </div>
   <div id="msg"></div>
@@ -173,7 +173,7 @@
 <script>
 // ★ 十特 Worker 網址（結尾不要加 /）。也可用 ?api=https://... 臨時覆蓋
 var API_BASE = "https://top10.wildvlogtw.workers.dev";
-// 加權指數收盤由十特 Worker 向證交所抓取。若證交所抓不到，可填備援來源（回傳 {days:[{date,close,change}]}），例如 mtxretail Worker
+// 台指期近月收盤由十特 Worker 向期交所抓取。若抓不到，可填備援來源（回傳 {days:[{date,close,change}]}），例如 mtxretail Worker
 var PRICE_API = "";
 try { var q0 = new URLSearchParams(location.search); if (q0.get("api")) API_BASE = q0.get("api").replace(/\/+$/, ""); if (q0.has("price")) PRICE_API = q0.get("price").replace(/\/+$/, ""); } catch (e) {}
 
@@ -331,7 +331,7 @@ function summary(days) {
 
 function render(days) {
   last = days;
-  IDX_NAME = days.some(function (r) { return r.idxSrc === "TX"; }) && !days.some(function (r) { return r.idxSrc && r.idxSrc !== "TX"; }) ? "台指期收盤" : "加權指數";
+  IDX_NAME = "台指期收盤";
   var showAll = $("showAll").checked, showBS = $("showBS").checked, showK = $("showK").checked && days.some(function (r) { return r.close != null; });
   var groups = GROUPS.filter(function (g) { return showAll || !g.all; });
 
@@ -374,11 +374,11 @@ function render(days) {
   $("out").scrollTop = $("out").scrollHeight;
   drawCharts();
   $("msg").className = "";
-  $("msg").textContent = days[0].date + " ～ " + L.date + "，共 " + days.length + " 個交易日（近月 " + L.near + "）" + (days.some(function (r) { return r.close != null; }) ? "" : "　※ 未取得加權指數，圖表不畫收盤線");
+  $("msg").textContent = days[0].date + " ～ " + L.date + "，共 " + days.length + " 個交易日（近月 " + L.near + "）" + (days.some(function (r) { return r.close != null; }) ? "" : "　※ 未取得台指期收盤，圖表不畫收盤線");
 }
 
 // ---------- 圖表 ----------
-var IDX_NAME = "加權指數";
+var IDX_NAME = "台指期收盤";
 var CHARTS = [
   { id: "cFutNear", t: "十特近月台指期 OI（口）", fut: "futNear" },
   { id: "cOptNear", t: "十特近月選擇權 OI（口）", call: "callNear", put: "putNear" },
@@ -388,7 +388,7 @@ var CHARTS = [
 var CW = 0;
 function drawCharts() {
   if (!last) return;
-  IDX_NAME = last.some(function (r) { return r.idxSrc === "TX"; }) && !last.some(function (r) { return r.idxSrc && r.idxSrc !== "TX"; }) ? "台指期收盤" : "加權指數";
+  IDX_NAME = "台指期收盤";
   var showAll = $("showAll").checked, L = last[last.length - 1], hasIdx = last.some(function (r) { return r.close != null; });
   var html = "";
   CHARTS.forEach(function (c) {
@@ -565,7 +565,7 @@ function downloadCsv() {
   var v = function (x) { return x === null || x === undefined ? "" : x; };
   var K = ["near", "close", "change", "futNearBuy", "futNearSell", "futNear", "futNearChg", "futAll", "futAllChg",
     "callNearBuy", "callNearSell", "callNear", "callNearChg", "putNearBuy", "putNearSell", "putNear", "putNearChg", "callAll", "callAllChg", "putAll", "putAllChg"];
-  var lines = ["日期,近月,加權指數,漲跌,期近月10特買,期近月10特賣,期近月10特淨,期近月Δ,期全月10特淨,期全月Δ,買權近月10特買,買權近月10特賣,買權近月10特淨,買權近月Δ,賣權近月10特買,賣權近月10特賣,賣權近月10特淨,賣權近月Δ,買權全月10特淨,買權全月Δ,賣權全月10特淨,賣權全月Δ,結算"];
+  var lines = ["日期,近月,台指期收盤,漲跌,期近月10特買,期近月10特賣,期近月10特淨,期近月Δ,期全月10特淨,期全月Δ,買權近月10特買,買權近月10特賣,買權近月10特淨,買權近月Δ,賣權近月10特買,賣權近月10特賣,賣權近月10特淨,賣權近月Δ,買權全月10特淨,買權全月Δ,賣權全月10特淨,賣權全月Δ,結算"];
   last.forEach(function (r) { lines.push([r.date].concat(K.map(function (k) { return v(r[k]); })).concat(r.settle ? "結算" : "").join(",")); });
   var a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob(["﻿" + lines.join("\n")], { type: "text/csv;charset=utf-8" }));
