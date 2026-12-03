@@ -76,7 +76,17 @@
   tbody tr:hover td.cl { background:var(--c-close); }
   td.dim { color:var(--muted); }
   td.d, th.d { padding-left:6px; padding-right:6px; }
-  .tag.sm { padding:0 7px; font-size:11px; }
+  .tag.sm { padding:0 6px; font-size:11px; min-width:58px; text-align:center; }
+  /* 數值格：標記靠左、數字靠右，Δ 靠右 → 每一欄上下對齊 */
+  td.v { min-width:104px; }
+  .vc { display:flex; align-items:center; justify-content:space-between; gap:6px; }
+  .vc b { font-weight:inherit; margin-left:auto; }
+  .vc i { display:inline-block; }
+  .vc .pn { margin-right:0; }
+  td.v .chg { text-align:right; }
+  th.v { text-align:center; }
+  td.d .st { display:block; width:max-content; margin:2px auto 0; }
+  td.d { white-space:nowrap; }
   td.bh, th.bh { padding-left:4px; padding-right:4px; }
   .chg { display:block; font-size:11px; opacity:.85; }
   tr.latest td { border-top:1.5px solid var(--accent); }
@@ -111,6 +121,7 @@
   #sum table.mini { width:100%; font-size:13px; }
   #sum table.mini th { background:none; color:var(--muted); font-weight:500; font-size:11px; padding:2px 6px; text-align:right; }
   #sum table.mini td { border-top:1px solid var(--grid); padding:5px 6px; }
+  #sum table.mini td .vc { min-width:96px; margin-left:auto; }
   #sum table.mini td.k { text-align:left; color:var(--fg); font-weight:600; }
   #sum table.mini td.a { text-align:left; }
   #sum table.mini small { display:block; font-size:11px; }
@@ -140,7 +151,7 @@
       <button class="ghost" id="csv">⬇ 下載 CSV</button>
       <label class="chk"><input type="checkbox" id="showAll"> 顯示全月（表格欄位＋圖表）</label>
       <label class="chk"><input type="checkbox" id="showBS"> 表格顯示近月買方／賣方明細</label>
-      <label class="chk"><input type="checkbox" id="showK"> 表格顯示加權指數／漲跌</label>
+      <label class="chk"><input type="checkbox" id="showK"> 表格顯示加權指數</label>
       <label class="chk"><input type="checkbox" class="vis" data-k="idx"> 圖表顯示加權指數收盤線</label>
     </div>
   </div>
@@ -213,7 +224,7 @@ function badge(k, v) {
 }
 function cell(r, k, hasChg, first) {
   var v = r[k];
-  var h = '<td class="' + (first ? "gl " : "") + (v === null || v === undefined ? "dim" : cls(v)) + '">' + badge(k, v) + sign(v);
+  var h = '<td class="v ' + (first ? "gl " : "") + (v === null || v === undefined ? "dim" : cls(v)) + '"><span class="vc">' + (badge(k, v) || "<i></i>") + "<b>" + sign(v) + "</b></span>";
   if (hasChg) {
     var c = r[k + "Chg"];
     h += c === null || c === undefined
@@ -302,8 +313,8 @@ function summary(days) {
     var c1 = L[k + "All"], d1 = L[k + "AllChg"], c2 = L[k + "Near"], d2 = L[k + "NearChg"];
     var tag = it ? '<span class="tag ' + (it.s > 0 ? "rt-long" : it.s < 0 ? "rt-short" : "rt-na") + '">' + shortAct(it) + "</span>" : "";
     return '<tr><td class="k">' + name + '</td><td class="a">' + tag + "</td>" +
-      '<td class="' + cls(c1) + '">' + badge(k, c1) + sign(c1) + '<small class="' + cls(d1) + '">' + chgTxt(d1) + "</small></td>" +
-      '<td class="' + cls(c2) + '">' + badge(k, c2) + sign(c2) + '<small class="' + (d2 == null ? "m" : cls(d2)) + '">' + (d2 == null && L.rollover ? "換月" : chgTxt(d2)) + "</small></td></tr>";
+      '<td class="' + cls(c1) + '"><span class="vc">' + badge(k, c1) + "<b>" + sign(c1) + "</b></span>" + '<small class="' + cls(d1) + '">' + chgTxt(d1) + "</small></td>" +
+      '<td class="' + cls(c2) + '"><span class="vc">' + badge(k, c2) + "<b>" + sign(c2) + "</b></span>" + '<small class="' + (d2 == null ? "m" : cls(d2)) + '">' + (d2 == null && L.rollover ? "換月" : chgTxt(d2)) + "</small></td></tr>";
   };
   var it = function (k) { return a.items.filter(function (x) { return x.k === k; })[0]; };
   var sf = streak(days, "futAllChg"), scc = streak(days, "callAllChg"), spp = streak(days, "putAllChg"), st = [];
@@ -320,7 +331,7 @@ function summary(days) {
 
 function render(days) {
   last = days;
-  IDX_NAME = days.some(function (r) { return r.idxSrc === "TX"; }) && !days.some(function (r) { return r.idxSrc === "TWSE"; }) ? "台指期收盤" : "加權指數";
+  IDX_NAME = days.some(function (r) { return r.idxSrc === "TX"; }) && !days.some(function (r) { return r.idxSrc && r.idxSrc !== "TX"; }) ? "台指期收盤" : "加權指數";
   var showAll = $("showAll").checked, showBS = $("showBS").checked, showK = $("showK").checked && days.some(function (r) { return r.close != null; });
   var groups = GROUPS.filter(function (g) { return showAll || !g.all; });
 
@@ -331,7 +342,7 @@ function render(days) {
   // 表格（舊 → 新，最新在最底下）
   var two = showBS;                                   // 有買賣明細才需要兩層表頭
   var rs = two ? ' rowspan="2"' : "";
-  var h1 = '<tr><th class="d"' + rs + '>日期</th><th class="bh"' + rs + '>方向</th>' + (showK ? "<th" + rs + ">加權</th><th" + rs + ">漲跌</th>" : "");
+  var h1 = '<tr><th class="d"' + rs + '>日期</th>' + (showK ? '<th class="v"' + rs + ">" + (IDX_NAME === "加權指數" ? "加權" : "台指期") + "</th>" : "");
   var h2 = "<tr>";
   groups.forEach(function (g) {
     if (!two) { h1 += '<th class="grp">' + g.t.replace(" ", "") + "</th>"; return; }
@@ -340,20 +351,20 @@ function render(days) {
     if (g.bs) g.bs.forEach(function (c, j) { h2 += '<th class="' + (j === 0 ? "grp" : "") + '">' + c[0] + "</th>"; });
     g.cols.forEach(function (c, j) { h2 += '<th class="' + (j === 0 && !g.bs ? "grp" : "") + '">' + c[0] + "</th>"; });
   });
+  h1 += '<th class="grp bh"' + rs + '>方向</th>';
   var h = "<table><thead>" + h1 + "</tr>" + (two ? h2.replace("<tr>", '<tr class="r2">') + "</tr>" : "") + "</thead><tbody>";
   days.forEach(function (r, i) {
     var a = act(r);
     h += '<tr class="' + (i === days.length - 1 ? "latest" : "") + (r.settle ? " settle" : "") + '"><td class="d">' + r.date.slice(5) +
       (r.settle ? '<span class="st" title="' + r.near + ' 合約結算">結算</span>' : "") + "</td>" +
-      '<td class="c bh" title="' + a.items.map(function (x) { return x.t + " " + sign(x.d); }).join("、") + '">' +
-      (a.items.length ? '<span class="tag sm ' + a.c + '">' + a.v + "</span>" : '<span class="dim">-</span>') + "</td>" +
-      (showK ? '<td class="cl">' + fmt(r.close == null ? null : Math.round(r.close)) + '</td><td class="' + cls(r.change) + '">' + chgTxt(r.change == null ? null : Math.round(r.change)) + "</td>" : "");
+      (showK ? '<td class="v cl"><span class="vc"><i></i><b>' + fmt(r.close == null ? null : Math.round(r.close)) + '</b></span><span class="chg ' + cls(r.change) + '">' + chgTxt(r.change == null ? null : Math.round(r.change)) + "</span></td>" : "");
     groups.forEach(function (g) {
       var first = true;
       if (showBS && g.bs) g.bs.forEach(function (c) { h += '<td class="' + (first ? "gl" : "") + '">' + fmt(r[c[1]]) + "</td>"; first = false; });
       g.cols.forEach(function (c) { h += cell(r, c[1], c[2], first); first = false; });
     });
-    h += "</tr>";
+    h += '<td class="c bh gl" title="' + a.items.map(function (x) { return x.t + " " + sign(x.d); }).join("、") + '">' +
+      (a.items.length ? '<span class="tag sm ' + a.c + '">' + a.v + "</span>" : '<span class="dim">-</span>') + "</td></tr>";
   });
   $("out").innerHTML = h + "</tbody></table>";
   $("out").hidden = false;
@@ -377,7 +388,7 @@ var CHARTS = [
 var CW = 0;
 function drawCharts() {
   if (!last) return;
-  IDX_NAME = last.some(function (r) { return r.idxSrc === "TX"; }) && !last.some(function (r) { return r.idxSrc === "TWSE"; }) ? "台指期收盤" : "加權指數";
+  IDX_NAME = last.some(function (r) { return r.idxSrc === "TX"; }) && !last.some(function (r) { return r.idxSrc && r.idxSrc !== "TX"; }) ? "台指期收盤" : "加權指數";
   var showAll = $("showAll").checked, L = last[last.length - 1], hasIdx = last.some(function (r) { return r.close != null; });
   var html = "";
   CHARTS.forEach(function (c) {
