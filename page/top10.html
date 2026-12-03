@@ -106,6 +106,8 @@
   #sum table.mini small { display:block; font-size:11px; }
   #sum .foot { margin-top:6px; font-size:11px; color:var(--muted); line-height:1.5; }
   .m { color:var(--muted); font-size:12px; }
+  .pn { display:inline-block; min-width:18px; padding:0 5px; margin-right:5px; border-radius:8px; font-weight:700; font-size:11px; line-height:16px; text-align:center; vertical-align:1px; background:var(--chip); color:var(--chip-fg); }
+  .pn.pos { background:var(--up-soft); color:var(--up); } .pn.neg { background:var(--down-soft); color:var(--down); }
   .guide { margin-top:10px; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px 14px 12px; font-size:13px; line-height:1.6; }
   .guide h2 { font-size:13px; margin:0 0 6px; }
   .guide .m { color:var(--muted); font-size:12px; }
@@ -138,6 +140,7 @@
     <div class="m">十特 = 期交所「大額交易人未沖銷部位」中，前十大交易人裡的特定法人（證券商、外資、投信等）。淨部位 = 買方 − 賣方未沖銷口數；Δ = 與前一交易日相比的增減。</div>
     <div class="it">台指期：合併 TX＋MTX/4＋TMF/20。正值 = 淨多單（紅），負值 = 淨空單（綠）。</div>
     <div class="it">選擇權：0 軸以上 = 淨買方、以下 = 淨賣方。買權淨賣出多 → 壓上檔；賣權淨賣出多 → 撐下檔。</div>
+    <div class="it"><span class="pn pos">多</span><span class="pn neg">空</span> 立場標記：期貨淨多＝多方；買權淨買＝多方、淨賣＝空方；賣權淨買＝空方、淨賣＝多方。部位小於 300 口標 <span class="pn">中</span>。數字顏色仍依正負（正紅負綠），立場以標記為準。</div>
     <div class="it">10特行為（以全月增減判斷）：期貨增多／減空 +1、減多／增空 −1；加賣買權 −1、回補買權 +1；加賣賣權 +1、回補或買進賣權 −1。合計 ≥2 偏多、1 略偏多、−1 略偏空、≤−2 偏空；有動作但相抵為「多空分歧」。</div>
     <div class="it"><span class="st" style="margin:0">結算</span> 近月合約結算日。期交所當天盤後的大額交易人資料，近月已換成下一個月合約，所以近月 Δ 顯示「換月」不計，請參考全月。</div>
     <div class="m" style="margin-top:6px">以上僅供參考，非投資建議。期交所約 15:00 後公布當日資料，之前查詢當日不會出現。</div>
@@ -184,9 +187,20 @@ var GROUPS = [
   { t: "賣權 全月", all: 1, cols: [["10特淨", "putAll", 1]] },
 ];
 
+// 立場：期貨淨多＝多方；買權淨買＝多方、淨賣＝空方；賣權淨買＝空方、淨賣＝多方（|部位| < 300 口視為中性）
+var STANCE_MIN = 300;
+function stance(k, v) {
+  if (v === null || v === undefined || Math.abs(v) < STANCE_MIN) return 0;
+  return /^put/.test(k) ? (v > 0 ? -1 : 1) : (v > 0 ? 1 : -1);
+}
+function badge(k, v) {
+  var st = stance(k, v);
+  if (v === null || v === undefined) return "";
+  return '<span class="pn ' + (st > 0 ? "pos" : st < 0 ? "neg" : "") + '">' + (st > 0 ? "多" : st < 0 ? "空" : "中") + "</span>";
+}
 function cell(r, k, hasChg, first) {
   var v = r[k];
-  var h = '<td class="' + (first ? "gl " : "") + (v === null || v === undefined ? "dim" : cls(v)) + '">' + sign(v);
+  var h = '<td class="' + (first ? "gl " : "") + (v === null || v === undefined ? "dim" : cls(v)) + '">' + badge(k, v) + sign(v);
   if (hasChg) {
     var c = r[k + "Chg"];
     h += c === null || c === undefined
@@ -275,8 +289,8 @@ function summary(days) {
     var c1 = L[k + "All"], d1 = L[k + "AllChg"], c2 = L[k + "Near"], d2 = L[k + "NearChg"];
     var tag = it ? '<span class="tag ' + (it.s > 0 ? "rt-long" : it.s < 0 ? "rt-short" : "rt-na") + '">' + shortAct(it) + "</span>" : "";
     return '<tr><td class="k">' + name + '</td><td class="a">' + tag + "</td>" +
-      '<td class="' + cls(c1) + '">' + sign(c1) + '<small class="' + cls(d1) + '">' + chgTxt(d1) + "</small></td>" +
-      '<td class="' + cls(c2) + '">' + sign(c2) + '<small class="' + (d2 == null ? "m" : cls(d2)) + '">' + (d2 == null && L.rollover ? "換月" : chgTxt(d2)) + "</small></td></tr>";
+      '<td class="' + cls(c1) + '">' + badge(k, c1) + sign(c1) + '<small class="' + cls(d1) + '">' + chgTxt(d1) + "</small></td>" +
+      '<td class="' + cls(c2) + '">' + badge(k, c2) + sign(c2) + '<small class="' + (d2 == null ? "m" : cls(d2)) + '">' + (d2 == null && L.rollover ? "換月" : chgTxt(d2)) + "</small></td></tr>";
   };
   var it = function (k) { return a.items.filter(function (x) { return x.k === k; })[0]; };
   var sf = streak(days, "futAllChg"), scc = streak(days, "callAllChg"), spp = streak(days, "putAllChg"), st = [];
