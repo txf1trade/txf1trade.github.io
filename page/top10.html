@@ -33,7 +33,13 @@
   .top { display:flex; align-items:center; justify-content:space-between; gap:8px; margin:0 0 10px; }
   h1 { font-size:16px; margin:0; font-weight:600; letter-spacing:.5px; }
   .bar { position:relative; display:flex; flex-wrap:wrap; gap:8px; align-items:center; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:8px 12px; }
-  .bar .grow { flex:1; }
+  .bar { flex-wrap:nowrap; gap:6px; padding:6px 8px; }
+  .bar #end { flex:1; min-width:0; }
+  .bar .dl { gap:3px; flex:none; }
+  .bar input[type=number] { width:52px; text-align:center; }
+  .bar #go { flex:none; padding:5px 14px; }
+  .bar #menu { flex:none; }
+  #panel #csv { width:100%; }
   button.icon { font-size:15px; line-height:1; padding:5px 10px; }
   #panel { position:absolute; top:calc(100% + 6px); right:6px; z-index:20; width:270px; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px; display:flex; flex-direction:column; gap:10px; box-shadow:0 8px 24px rgba(0,0,0,.22); }
   #panel label.chk { font-size:13px; color:var(--fg); cursor:pointer; gap:8px; }
@@ -68,6 +74,9 @@
   td.cl { background:var(--c-close); font-weight:600; }
   tbody tr:hover td.cl { background:var(--c-close); }
   td.dim { color:var(--muted); }
+  td.d, th.d { padding-left:6px; padding-right:6px; }
+  .tag.sm { padding:0 7px; font-size:11px; }
+  td.bh, th.bh { padding-left:4px; padding-right:4px; }
   .chg { display:block; font-size:11px; opacity:.85; }
   tr.latest td { border-top:1.5px solid var(--accent); }
   tr.latest td.d { color:var(--fg); }
@@ -109,7 +118,11 @@
   .pn { display:inline-block; min-width:18px; padding:0 5px; margin-right:5px; border-radius:8px; font-weight:700; font-size:11px; line-height:16px; text-align:center; vertical-align:1px; background:var(--chip); color:var(--chip-fg); }
   .pn.pos { background:var(--up-soft); color:var(--up); } .pn.neg { background:var(--down-soft); color:var(--down); }
   .guide { margin-top:10px; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px 14px 12px; font-size:13px; line-height:1.6; }
-  .guide h2 { font-size:13px; margin:0 0 6px; }
+  .guide summary { font-size:13px; font-weight:600; cursor:pointer; list-style:none; }
+  .guide summary::-webkit-details-marker { display:none; }
+  .guide summary::after { content:"▾"; float:right; color:var(--muted); }
+  .guide[open] summary::after { content:"▴"; }
+  .guide[open] summary { margin-bottom:6px; }
   .guide .m { color:var(--muted); font-size:12px; }
   .guide .it { padding:6px 0; border-top:1px dashed var(--line); }
 </style>
@@ -118,13 +131,12 @@
 <main>
   <div class="top"><h1>十特籌碼（台指期／選擇權）</h1><button class="ghost" id="theme" title="切換深淺模式">◐</button></div>
   <div class="bar">
-    <label>結束日期 <input type="date" id="end"></label>
-    <label>天數 <input type="number" id="days" value="20" min="1" max="80"></label>
+    <input type="date" id="end" aria-label="結束日期">
+    <label class="dl"><input type="number" id="days" value="20" min="1" max="80" inputmode="numeric" aria-label="天數">天</label>
     <button id="go">查詢</button>
-    <button class="ghost" id="csv">下載 CSV</button>
-    <span class="grow"></span>
     <button class="ghost icon" id="menu" title="設定" aria-label="設定">☰</button>
     <div id="panel" hidden>
+      <button class="ghost" id="csv">⬇ 下載 CSV</button>
       <label class="chk"><input type="checkbox" id="showAll"> 顯示全月（表格欄位＋圖表）</label>
       <label class="chk"><input type="checkbox" id="showBS"> 表格顯示近月買方／賣方明細</label>
       <label class="chk"><input type="checkbox" id="showK"> 表格顯示加權指數／漲跌</label>
@@ -135,8 +147,8 @@
   <div id="sum" hidden></div>
   <div class="wrap" id="out" hidden></div>
   <div id="charts"></div>
-  <div class="guide">
-    <h2>十特籌碼 說明</h2>
+  <details class="guide">
+    <summary>十特籌碼 說明</summary>
     <div class="m">十特 = 期交所「大額交易人未沖銷部位」中，前十大交易人裡的特定法人（證券商、外資、投信等）。淨部位 = 買方 − 賣方未沖銷口數；Δ = 與前一交易日相比的增減。</div>
     <div class="it">台指期：合併 TX＋MTX/4＋TMF/20。正值 = 淨多單（紅），負值 = 淨空單（綠）。</div>
     <div class="it">選擇權：0 軸以上 = 淨買方、以下 = 淨賣方。買權淨賣出多 → 壓上檔；賣權淨賣出多 → 撐下檔。</div>
@@ -144,7 +156,7 @@
     <div class="it">10特行為（以全月增減判斷）：期貨增多／減空 +1、減多／增空 −1；加賣買權 −1、回補買權 +1；加賣賣權 +1、回補或買進賣權 −1。合計 ≥2 偏多、1 略偏多、−1 略偏空、≤−2 偏空；有動作但相抵為「多空分歧」。</div>
     <div class="it"><span class="st" style="margin:0">結算</span> 近月合約結算日。期交所當天盤後的大額交易人資料，近月已換成下一個月合約，所以近月 Δ 顯示「換月」不計，請參考全月。</div>
     <div class="m" style="margin-top:6px">以上僅供參考，非投資建議。期交所約 15:00 後公布當日資料，之前查詢當日不會出現。</div>
-  </div>
+  </details>
 </main>
 <script>
 // ★ 十特 Worker 網址（結尾不要加 /）。也可用 ?api=https://... 臨時覆蓋
@@ -315,28 +327,31 @@ function render(days) {
   var L = days[days.length - 1];
 
   // 表格（舊 → 新，最新在最底下）
-  var h1 = '<tr><th class="d" rowspan="2">日期</th>' + (showK ? '<th rowspan="2">加權</th><th rowspan="2">漲跌</th>' : "");
+  var two = showBS;                                   // 有買賣明細才需要兩層表頭
+  var rs = two ? ' rowspan="2"' : "";
+  var h1 = '<tr><th class="d"' + rs + '>日期</th><th class="bh"' + rs + '>方向</th>' + (showK ? "<th" + rs + ">加權</th><th" + rs + ">漲跌</th>" : "");
   var h2 = "<tr>";
   groups.forEach(function (g) {
-    var n = g.cols.length + (showBS && g.bs ? g.bs.length : 0);
+    if (!two) { h1 += '<th class="grp">' + g.t.replace(" ", "") + "</th>"; return; }
+    var n = g.cols.length + (g.bs ? g.bs.length : 0);
     h1 += '<th class="grp" colspan="' + n + '">' + g.t + "</th>";
-    if (showBS && g.bs) g.bs.forEach(function (c, j) { h2 += '<th class="' + (j === 0 ? "grp" : "") + '">' + c[0] + "</th>"; });
-    g.cols.forEach(function (c, j) { h2 += '<th class="' + (j === 0 && !(showBS && g.bs) ? "grp" : "") + '">' + c[0] + "</th>"; });
+    if (g.bs) g.bs.forEach(function (c, j) { h2 += '<th class="' + (j === 0 ? "grp" : "") + '">' + c[0] + "</th>"; });
+    g.cols.forEach(function (c, j) { h2 += '<th class="' + (j === 0 && !g.bs ? "grp" : "") + '">' + c[0] + "</th>"; });
   });
-  h1 += '<th class="grp" rowspan="2">10特行為</th>';
-  var h = "<table><thead>" + h1 + '</tr>' + h2.replace("<tr>", '<tr class="r2">') + "</tr></thead><tbody>";
+  var h = "<table><thead>" + h1 + "</tr>" + (two ? h2.replace("<tr>", '<tr class="r2">') + "</tr>" : "") + "</thead><tbody>";
   days.forEach(function (r, i) {
     var a = act(r);
     h += '<tr class="' + (i === days.length - 1 ? "latest" : "") + (r.settle ? " settle" : "") + '"><td class="d">' + r.date.slice(5) +
       (r.settle ? '<span class="st" title="' + r.near + ' 合約結算">結算</span>' : "") + "</td>" +
-      (showK ? '<td class="cl">' + fmt(r.close) + '</td><td class="' + cls(r.change) + '">' + chgTxt(r.change == null ? null : Math.round(r.change)) + "</td>" : "");
+      '<td class="c bh" title="' + a.items.map(function (x) { return x.t + " " + sign(x.d); }).join("、") + '">' +
+      (a.items.length ? '<span class="tag sm ' + a.c + '">' + a.v + "</span>" : '<span class="dim">-</span>') + "</td>" +
+      (showK ? '<td class="cl">' + fmt(r.close == null ? null : Math.round(r.close)) + '</td><td class="' + cls(r.change) + '">' + chgTxt(r.change == null ? null : Math.round(r.change)) + "</td>" : "");
     groups.forEach(function (g) {
       var first = true;
       if (showBS && g.bs) g.bs.forEach(function (c) { h += '<td class="' + (first ? "gl" : "") + '">' + fmt(r[c[1]]) + "</td>"; first = false; });
       g.cols.forEach(function (c) { h += cell(r, c[1], c[2], first); first = false; });
     });
-    h += '<td class="gl c" title="' + a.items.map(function (x) { return x.t + " " + sign(x.d); }).join("、") + '">' +
-      (a.items.length ? '<span class="tag ' + a.c + '">' + a.v + "</span>" : '<span class="dim">-</span>') + "</td></tr>";
+    h += "</tr>";
   });
   $("out").innerHTML = h + "</tbody></table>";
   $("out").hidden = false;
@@ -379,10 +394,16 @@ function drawCharts() {
   CW = $("charts").clientWidth;
 }
 
+// 整齊刻度：1、2、2.5、5 × 10^n
+function niceStep(range, n) {
+  var raw = range / n, mag = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / mag;
+  return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * mag;
+}
+function kfmt(v) { var a = Math.abs(v); return (v > 0 ? "+" : v < 0 ? "-" : "") + (a >= 10000 ? (a / 10000).toFixed(a % 10000 ? 1 : 0) + "萬" : a.toLocaleString("en-US")); }
 function drawOne(el, days, c, hasIdx) {
   var W = Math.max(320, Math.round(el.clientWidth || 360));
   var showIdx = hasIdx && VIS.idx;
-  var pl = showIdx ? 52 : 10, pr = 52, n = days.length, iw = W - pl - pr, step = iw / n;
+  var pl = showIdx ? 46 : 10, pr = 44, n = days.length, iw = W - pl - pr, step = iw / n;
   var top = 10, cH = Math.round(Math.min(300, Math.max(190, W * 0.4))), H = top + cH + 22;
   var x = function (i) { return pl + step * i + step / 2; };
 
@@ -391,23 +412,25 @@ function drawOne(el, days, c, hasIdx) {
   var vals = [0]; days.forEach(function (r) { keys.forEach(function (k) { if (r[k] != null) vals.push(r[k]); }); });
   var omax = Math.max.apply(null, vals), omin = Math.min.apply(null, vals);
   if (omax === omin) omax = omin + 1;
-  var op = (omax - omin) * 0.08; if (omax > 0) omax += op; if (omin < 0) omin -= op;
+  var ostep = niceStep(omax - omin, 4);
+  omax = Math.ceil(omax / ostep) * ostep; omin = Math.floor(omin / ostep) * ostep;
   var oy = function (v) { return top + cH - (v - omin) / (omax - omin) * cH; };
 
   // 左軸：台指期收盤
   var cl = days.map(function (r) { return r.close; }).filter(function (v) { return v != null; });
   var kmax = Math.max.apply(null, cl), kmin = Math.min.apply(null, cl);
   if (!isFinite(kmax)) { kmax = 1; kmin = 0; } if (kmax === kmin) kmax = kmin + 1;
-  var kp = (kmax - kmin) * 0.08; kmax += kp; kmin -= kp;
+  var kstep = niceStep(kmax - kmin, 4);
+  kmax = Math.ceil(kmax / kstep) * kstep; kmin = Math.floor(kmin / kstep) * kstep;
   var ky = function (v) { return top + cH - (v - kmin) / (kmax - kmin) * cH; };
 
   var s = '<svg viewBox="0 0 ' + W + " " + H + '">', t, v;
-  for (t = 0; t <= 4; t++) {
-    v = omin + (omax - omin) * t / 4;
+  for (v = omin; v <= omax + ostep / 2; v += ostep) {
     s += '<line x1="' + pl + '" x2="' + (W - pr) + '" y1="' + oy(v) + '" y2="' + oy(v) + '" stroke="var(--grid)"/>' +
-      '<text x="' + (W - pr + 6) + '" y="' + (oy(v) + 4) + '">' + (v > 0 ? "+" : "") + Math.round(v).toLocaleString("en-US") + "</text>";
-    if (showIdx) { var kv = kmin + (kmax - kmin) * t / 4; s += '<text x="' + (pl - 6) + '" y="' + (ky(kv) + 4) + '" text-anchor="end">' + Math.round(kv).toLocaleString("en-US") + "</text>"; }
+      '<text x="' + (W - pr + 6) + '" y="' + (oy(v) + 4) + '">' + kfmt(Math.round(v)) + "</text>";
   }
+  if (showIdx) for (v = kmin; v <= kmax + kstep / 2; v += kstep)
+    s += '<text x="' + (pl - 6) + '" y="' + (ky(v) + 4) + '" text-anchor="end" style="fill:var(--idx);opacity:.7">' + Math.round(v).toLocaleString("en-US") + "</text>";
   // 結算日底色
   days.forEach(function (r, i) { if (r.settle) s += '<rect x="' + (pl + step * i) + '" y="' + top + '" width="' + step + '" height="' + cH + '" fill="var(--settle)"/>'; });
   var z = oy(0);
