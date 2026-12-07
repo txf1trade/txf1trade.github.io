@@ -86,12 +86,10 @@ const ICON_SUN = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" st
 // ---- 顯示偏好（記在瀏覽器） ----
 let prefs = { cols: "simple", showPnl: false, unit: "pt", theme: "auto", session: "day" };
 try { Object.assign(prefs, JSON.parse(localStorage.getItem("txfkey_prefs") || "{}")); } catch (e) {}
-// 沖銷盈虧單位：點擊表頭或數字依序切換 點 → 元 → 萬 → 百萬 → 億
+// 沖銷盈虧單位：點擊表頭或數字依序切換 點 → 元 → 億
 const UNITS = [
   { k: "pt", name: "點", div: 0, dp: 0 },
   { k: "twd", name: "元", div: 1, dp: 0 },
-  { k: "wan", name: "萬", div: 1e4, dp: 0 },
-  { k: "m", name: "百萬", div: 1e6, dp: 1 },
   { k: "yi", name: "億", div: 1e8, dp: 2 },
 ];
 if (!UNITS.some((u) => u.k === prefs.unit)) prefs.unit = "pt";
@@ -251,7 +249,7 @@ function table(list) {
   const night = DATA && DATA.session === "night";
   const head = [night ? "夜盤開始日" : "日期"].concat(full ? ["買進口", "做多成本", "賣出口", "做空成本"] : [], ["沖銷口"], full ? ["沖銷後成本"] : [],
     ["關鍵位置", "留倉口數", "外資均成本"]).map((h) => "<th>" + h + "</th>").join("") +
-    (pnl ? `<th class="pnlc" title="點擊切換單位：點／元／萬／百萬／億">沖銷盈虧(${unit})</th>` : "");
+    (pnl ? `<th class="pnlc" title="點擊切換單位：點／元／億">沖銷盈虧(${unit})</th>` : "");
   const body = list.map((r) => `<tr class="${r.isSettle ? "settle" : ""}">
     <td${r.ahDate ? ` title="${r.date.slice(5)} 15:00 ~ 隔日 05:00（期交所夜盤表日期 ${r.ahDate.slice(5)}）"` : ""}>${r.date.slice(5)}${r.isSettle ? " 結算" : ""}${r.ahDate && !r.isSettle ? " 夜" : ""}</td>` +
     (full ? `<td>${num(r.buyLots)}</td><td>${num(r.buyCost)}</td><td>${num(r.sellLots)}</td><td>${num(r.sellCost)}</td>` : "") +
