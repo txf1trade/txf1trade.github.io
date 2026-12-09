@@ -69,6 +69,13 @@
   table { border-collapse:collapse; width:100%; font-size:13px; line-height:1.3; white-space:nowrap; }
   th { background:var(--th-bg); color:var(--th-fg); padding:7px 8px; font-weight:600; font-size:12px; }
   th.grp { border-left:1px solid var(--line); }
+  .gn { --gt:var(--pn, rgba(100,130,170,.20)); }
+  .ga { --gt:var(--pa, rgba(150,150,150,.10)); }
+  th.gn { background:linear-gradient(var(--gt),var(--gt)), var(--th-bg); }
+  th.ga { background:linear-gradient(var(--gt),var(--gt)), var(--th-bg); }
+  td.gn, td.ga { background:linear-gradient(var(--gt),var(--gt)), var(--card); }
+  #panel .sty { display:flex; align-items:center; gap:6px; font-size:13px; }
+  #panel .sty select { flex:1; background:var(--card); color:var(--fg); border:1px solid var(--line); border-radius:6px; padding:4px 6px; font:inherit; }
   td { padding:5px 8px; text-align:right; border-top:1px solid var(--grid); font-variant-numeric:tabular-nums; }
   td.gl { border-left:1px solid var(--grid); }
   tbody tr:hover td { background:var(--grid); }
@@ -151,10 +158,16 @@
     <button class="ghost icon" id="menu" title="設定" aria-label="設定">☰</button>
     <div id="panel" hidden>
       <button class="ghost" id="csv">⬇ 下載 CSV</button>
-      <label class="chk"><input type="checkbox" id="showAll"> 顯示全月（表格欄位＋圖表）</label>
+      <label class="chk"><input type="checkbox" id="showAll" checked> 顯示全月（表格欄位＋圖表）</label>
       <label class="chk"><input type="checkbox" id="showBS"> 表格顯示近月買方／賣方明細</label>
       <label class="chk"><input type="checkbox" id="showK"> 表格顯示台指期收盤</label>
       <label class="chk"><input type="checkbox" class="vis" data-k="idx"> 圖表顯示台指期收盤線</label>
+      <label class="sty">表格配色（近月／全月）
+        <select id="pal" aria-label="表格配色">
+          <option value="A">A 深藍／深棕</option><option value="B">B 深紫／深青</option>
+          <option value="C">C 深灰藍／深灰</option><option value="D">D 深靛藍／深酒紅</option>
+          <option value="E">E 深青／深橄欖</option><option value="F">F 深藍綠／深紫灰</option>
+        </select></label>
     </div>
   </div>
   <div id="msg"></div>
@@ -196,7 +209,7 @@ function fmt(v) { return v === null || v === undefined ? "-" : v.toLocaleString(
 function sign(v) { return v === null || v === undefined ? "-" : v > 0 ? "+" + fmt(v) : fmt(v); }
 function cls(v) { return v > 0 ? "up" : v < 0 ? "down" : ""; }
 function chgTxt(v) { return v === null || v === undefined ? "-" : (v > 0 ? "▲" : v < 0 ? "▼" : "") + fmt(Math.abs(v)); }
-function getB(k) { try { return localStorage.getItem("top10_" + k) === "1"; } catch (e) { return false; } }
+function getB(k, d) { try { var v = localStorage.getItem("top10_" + k); return v === null ? !!d : v === "1"; } catch (e) { return !!d; } }
 function setB(k, v) { try { localStorage.setItem("top10_" + k, v ? "1" : "0"); } catch (e) {} }
 
 // 結算日：期交所結算日盤後的大額交易人資料，近月已換成下一個合約
@@ -231,9 +244,11 @@ function badge(k, v) {
   if (v === null || v === undefined) return "";
   return '<span class="pn ' + (st > 0 ? "pos" : st < 0 ? "neg" : "") + '">' + (st > 0 ? "多" : st < 0 ? "空" : "中") + "</span>";
 }
-function cell(r, k, hasChg, first) {
+// 近月 / 全月 欄位用兩種淺色背景區分
+function gcls(g) { return g.all ? "ga" : "gn"; }
+function cell(r, k, hasChg, first, gc) {
   var v = r[k];
-  var h = '<td class="v ' + (first ? "gl " : "") + (v === null || v === undefined ? "dim" : cls(v)) + '"><span class="vc">' + (badge(k, v) || "<i></i>") + "<b>" + sign(v) + "</b></span>";
+  var h = '<td class="v ' + (first ? "gl " : "") + (gc || "") + " " + (v === null || v === undefined ? "dim" : cls(v)) + '"><span class="vc">' + (badge(k, v) || "<i></i>") + "<b>" + sign(v) + "</b></span>";
   if (hasChg) {
     var c = r[k + "Chg"];
     h += c === null || c === undefined
@@ -357,11 +372,11 @@ function render(days) {
   var h1 = '<tr><th class="d"' + rs + '>日期</th>' + (showK ? '<th class="v"' + rs + ">" + (IDX_NAME === "加權指數" ? "加權" : "台指期") + "</th>" : "");
   var h2 = "<tr>";
   groups.forEach(function (g) {
-    if (!two) { h1 += '<th class="grp">' + g.t.replace(" ", "") + "</th>"; return; }
+    if (!two) { h1 += '<th class="grp ' + gcls(g) + '">' + g.t.replace(" ", "") + "</th>"; return; }
     var n = g.cols.length + (g.bs ? g.bs.length : 0);
-    h1 += '<th class="grp" colspan="' + n + '">' + g.t + "</th>";
-    if (g.bs) g.bs.forEach(function (c, j) { h2 += '<th class="' + (j === 0 ? "grp" : "") + '">' + c[0] + "</th>"; });
-    g.cols.forEach(function (c, j) { h2 += '<th class="' + (j === 0 && !g.bs ? "grp" : "") + '">' + c[0] + "</th>"; });
+    h1 += '<th class="grp ' + gcls(g) + '" colspan="' + n + '">' + g.t + "</th>";
+    if (g.bs) g.bs.forEach(function (c, j) { h2 += '<th class="' + (j === 0 ? "grp " : "") + gcls(g) + '">' + c[0] + "</th>"; });
+    g.cols.forEach(function (c, j) { h2 += '<th class="' + (j === 0 && !g.bs ? "grp " : "") + gcls(g) + '">' + c[0] + "</th>"; });
   });
   h1 += '<th class="grp bh"' + rs + '>方向</th>';
   var h = "<table><thead>" + h1 + "</tr>" + (two ? h2.replace("<tr>", '<tr class="r2">') + "</tr>" : "") + "</thead><tbody>";
@@ -372,8 +387,8 @@ function render(days) {
       (showK ? '<td class="v cl"><span class="vc"><i></i><b>' + fmt(r.close == null ? null : Math.round(r.close)) + '</b></span><span class="chg ' + cls(r.change) + '">' + chgTxt(r.change == null ? null : Math.round(r.change)) + "</span></td>" : "");
     groups.forEach(function (g) {
       var first = true;
-      if (showBS && g.bs) g.bs.forEach(function (c) { h += '<td class="' + (first ? "gl" : "") + '">' + fmt(r[c[1]]) + "</td>"; first = false; });
-      g.cols.forEach(function (c) { h += cell(r, c[1], c[2], first); first = false; });
+      if (showBS && g.bs) g.bs.forEach(function (c) { h += '<td class="' + (first ? "gl " : "") + gcls(g) + '">' + fmt(r[c[1]]) + "</td>"; first = false; });
+      g.cols.forEach(function (c) { h += cell(r, c[1], c[2], first, gcls(g)); first = false; });
     });
     h += '<td class="c bh gl" title="' + a.items.map(function (x) { return x.t + " " + sign(x.d); }).join("、") + '">' +
       (a.items.length ? '<span class="tag sm ' + a.c + '">' + a.v + "</span>" : '<span class="dim">-</span>') + "</td></tr>";
@@ -607,9 +622,27 @@ function setVis(k, on) {
 }
 document.querySelectorAll("#panel .vis").forEach(function (c) { c.checked = !!VIS[c.dataset.k]; c.onchange = function () { setVis(c.dataset.k, c.checked); }; });
 ["showAll", "showBS", "showK"].forEach(function (k) {
-  $(k).checked = getB(k);
+  $(k).checked = getB(k, k === "showAll");   // 預設顯示全月
   $(k).onchange = function () { setB(k, $(k).checked); if (last) render(last); };
 });
+// 表格配色：[近月, 全月]，預設 C，記在瀏覽器
+var PALS = {
+  A: ["rgba(56,120,220,.22)", "rgba(200,140,30,.20)"],
+  B: ["rgba(140,90,220,.24)", "rgba(20,160,150,.20)"],
+  C: ["rgba(100,130,170,.20)", "rgba(150,150,150,.10)"],
+  D: ["rgba(70,80,200,.26)", "rgba(170,50,90,.22)"],
+  E: ["rgba(30,150,190,.20)", "rgba(130,140,40,.22)"],
+  F: ["rgba(20,130,120,.22)", "rgba(120,100,150,.20)"]
+};
+function setPal(k) {
+  if (!PALS[k]) k = "C";
+  var st = document.documentElement.style;
+  st.setProperty("--pn", PALS[k][0]); st.setProperty("--pa", PALS[k][1]);
+  $("pal").value = k;
+  try { localStorage.setItem("top10_pal", k); } catch (e) {}
+}
+setPal((function () { try { return localStorage.getItem("top10_pal"); } catch (e) { return null; } })() || "C");
+$("pal").onchange = function () { setPal($("pal").value); };
 $("menu").onclick = function (e) { e.stopPropagation(); $("panel").hidden = !$("panel").hidden; };
 $("tn").addEventListener("change", function () { if (last) render(last); });   // 改筆數只重畫，不重新查詢
 document.addEventListener("click", function (e) { if (!$("panel").hidden && !$("panel").contains(e.target) && e.target !== $("menu")) $("panel").hidden = true; });
