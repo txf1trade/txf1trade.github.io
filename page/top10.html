@@ -59,6 +59,8 @@
   .card .v { font-size:20px; font-weight:700; font-variant-numeric:tabular-nums; }
   .card .c { font-size:12px; font-variant-numeric:tabular-nums; }
   /* 表格在框內上下左右捲動，標題列與日期欄固定 */
+  .tbar { display:flex; justify-content:flex-end; align-items:center; margin:0 0 6px; font-size:13px; color:var(--muted); }
+  .tbar select { background:var(--card); color:var(--fg); border:1px solid var(--line); border-radius:6px; padding:3px 6px; font:inherit; }
   .wrap { overflow:auto; max-height:70vh; max-height:70dvh; background:var(--card); border:1px solid var(--line); border-radius:10px; -webkit-overflow-scrolling:touch; }
   .wrap table { border-collapse:separate; border-spacing:0; }
   .wrap thead th { position:sticky; top:0; z-index:2; box-shadow:inset 0 -1px 0 var(--line); }
@@ -157,6 +159,13 @@
   </div>
   <div id="msg"></div>
   <div id="sum" hidden></div>
+  <div class="tbar" id="tbar" hidden>
+    <label>顯示最近
+      <select id="tn" aria-label="表格顯示筆數">
+        <option value="5" selected>5</option><option value="10">10</option>
+        <option value="15">15</option><option value="20">20</option>
+      </select> 筆</label>
+  </div>
   <div class="wrap" id="out" hidden></div>
   <div id="charts"></div>
   <details class="guide">
@@ -332,7 +341,10 @@ function summary(days) {
 function render(days) {
   last = days;
   IDX_NAME = "台指期收盤";
-  var showAll = $("showAll").checked, showBS = $("showBS").checked, showK = $("showK").checked && days.some(function (r) { return r.close != null; });
+  var showAll = $("showAll").checked, showBS = $("showBS").checked;
+  var tn = Math.min(20, Math.max(5, parseInt($("tn").value, 10) || 5));
+  var rows = days.slice(-tn);                         // 表格只顯示最近 tn 筆（圖表與主力方向仍用全部資料）
+  var showK = $("showK").checked && rows.some(function (r) { return r.close != null; });
   var groups = GROUPS.filter(function (g) { return showAll || !g.all; });
 
   $("sum").innerHTML = summary(days); $("sum").hidden = false;
@@ -353,9 +365,9 @@ function render(days) {
   });
   h1 += '<th class="grp bh"' + rs + '>方向</th>';
   var h = "<table><thead>" + h1 + "</tr>" + (two ? h2.replace("<tr>", '<tr class="r2">') + "</tr>" : "") + "</thead><tbody>";
-  days.forEach(function (r, i) {
+  rows.forEach(function (r, i) {
     var a = act(r);
-    h += '<tr class="' + (i === days.length - 1 ? "latest" : "") + (r.settle ? " settle" : "") + '"><td class="d">' + r.date.slice(5) +
+    h += '<tr class="' + (i === rows.length - 1 ? "latest" : "") + (r.settle ? " settle" : "") + '"><td class="d">' + r.date.slice(5) +
       (r.settle ? '<span class="st" title="' + r.near + ' 合約結算">結算</span>' : "") + "</td>" +
       (showK ? '<td class="v cl"><span class="vc"><i></i><b>' + fmt(r.close == null ? null : Math.round(r.close)) + '</b></span><span class="chg ' + cls(r.change) + '">' + chgTxt(r.change == null ? null : Math.round(r.change)) + "</span></td>" : "");
     groups.forEach(function (g) {
@@ -368,6 +380,7 @@ function render(days) {
   });
   $("out").innerHTML = h + "</tbody></table>";
   $("out").hidden = false;
+  $("tbar").hidden = false;
   // 第二列標題固定在第一列下方；表格捲到最底（最新一天）
   var r1 = $("out").querySelector("thead tr");
   if (r1) $("out").style.setProperty("--h1", r1.getBoundingClientRect().height + "px");
@@ -555,7 +568,7 @@ function query() {
   }).catch(function (e) {
     if (my !== qid) return;
     if (shown) { $("msg").className = "err"; $("msg").textContent = "更新失敗（顯示的是上次資料）：" + e.message; return; }
-    $("out").hidden = true; $("sum").hidden = true; $("charts").innerHTML = ""; last = null;
+    $("out").hidden = true; $("tbar").hidden = true; $("sum").hidden = true; $("charts").innerHTML = ""; last = null;
     $("msg").className = "err"; $("msg").textContent = "失敗：" + e.message;
   }).then(function () { if (my === qid) $("go").disabled = false; });
 }
@@ -598,6 +611,7 @@ document.querySelectorAll("#panel .vis").forEach(function (c) { c.checked = !!VI
   $(k).onchange = function () { setB(k, $(k).checked); if (last) render(last); };
 });
 $("menu").onclick = function (e) { e.stopPropagation(); $("panel").hidden = !$("panel").hidden; };
+$("tn").addEventListener("change", function () { if (last) render(last); });   // 改筆數只重畫，不重新查詢
 document.addEventListener("click", function (e) { if (!$("panel").hidden && !$("panel").contains(e.target) && e.target !== $("menu")) $("panel").hidden = true; });
 $("go").onclick = function () { query(); };
 $("csv").onclick = downloadCsv;
