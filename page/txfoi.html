@@ -126,7 +126,7 @@
       <label><span>顯示天數</span><input type="number" id="days" value="20" min="2" max="60"></label>
       <label><span>均值天數</span><input type="number" id="avg" value="20" min="1" max="60"></label>
       <div class="btns"><button id="go">查詢</button><button class="ghost" id="csv">下載 CSV</button></div>
-      <div class="cpbox">
+      <div class="cpbox" id="cpbox">
         <div class="cpttl">複製到 Excel（開／高／低／收／成交量／未平倉量）</div>
         <label><span>起始日</span><input type="date" id="cpStart"></label>
         <label><span>結束日</span><input type="date" id="cpEnd"></label>
@@ -140,6 +140,7 @@
       <label class="chk"><input type="checkbox" id="showC" checked> 顯示收盤價欄位</label>
       <label class="chk"><input type="checkbox" id="showK"> 顯示開盤／最高／最低（預設只顯示收盤）</label>
       <label class="chk"><input type="checkbox" id="showFlow" checked> 顯示現貨／期貨／觀察欄位</label>
+      <label class="chk"><input type="checkbox" id="showCp" checked> 顯示「複製到 Excel」區塊</label>
       <label class="chk"><input type="checkbox" id="showSig" checked> 顯示價／倉解讀欄位</label>
       <label class="chk"><input type="checkbox" id="showVol"> 顯示成交量欄位</label>
       <label class="chk"><input type="checkbox" id="showOI"> 顯示未平倉量欄位</label>
@@ -713,12 +714,19 @@ try {
   var sv0 = localStorage.getItem("txf_showVol"); if (sv0 !== null) $("showVol").checked = sv0 === "1";
   var sc0 = localStorage.getItem("txf_showClose"); if (sc0 !== null) $("showC").checked = sc0 === "1";
   var sf0 = localStorage.getItem("txf_showFlow"); if (sf0 !== null) $("showFlow").checked = sf0 === "1";
+  var sp0 = localStorage.getItem("txf_showCp"); if (sp0 !== null) $("showCp").checked = sp0 === "1";
   var sg0 = localStorage.getItem("txf_showSig"); if (sg0 !== null) $("showSig").checked = sg0 === "1";
 } catch (e) {}
 $("showC").onchange = function () {
   try { localStorage.setItem("txf_showClose", $("showC").checked ? "1" : "0"); } catch (e) {}
   if (last) render(last.series, last.params);
 };
+function applyCp() { $("cpbox").hidden = !$("showCp").checked; }
+$("showCp").onchange = function () {
+  try { localStorage.setItem("txf_showCp", $("showCp").checked ? "1" : "0"); } catch (e) {}
+  applyCp();
+};
+applyCp();
 $("showFlow").onchange = function () {
   try { localStorage.setItem("txf_showFlow", $("showFlow").checked ? "1" : "0"); } catch (e) {}
   if (last) render(last.series, last.params);
