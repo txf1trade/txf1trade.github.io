@@ -2206,6 +2206,17 @@ html[data-theme="light"] img, html[data-theme="light"] video { filter:invert(1) 
                         </tr>
                     </thead>
                     <tbody>${rows}</tbody>
+                    <tfoot>
+                        <tr class="border-t-2 border-slate-600">
+                            <td colspan="4" class="pt-2 pb-1 pr-2 text-right text-[11px] font-bold text-slate-300">合計</td>
+                            <td id="optFootQty" class="pt-2 pb-1 px-1 font-mono text-sm font-bold text-slate-200">--</td>
+                            <td class="pt-2 pb-1 px-3 bg-slate-900/40"></td>
+                            <td id="optFootPnl" class="pt-2 pb-1 px-3 text-right font-mono text-base font-black bg-slate-900/40">--</td>
+                            <td class="pt-2 pb-1 px-1 text-right text-[10px] text-amber-400 border-l border-amber-900/50">試算合計</td>
+                            <td id="optFootTarget" class="pt-2 pb-1 px-2 text-right font-mono text-base font-black text-slate-500">--</td>
+                            <td></td>
+                        </tr>
+                    </tfoot>
                 </table>`;
             calcOptions();
         }
@@ -2260,6 +2271,11 @@ html[data-theme="light"] img, html[data-theme="light"] video { filter:invert(1) 
             setOptText('optTotalPremium', fmtOpt(totalPremium));
             setOptText('optTotalProfit', `${totalProfit > 0 ? '+' : ''}${fmtOpt(totalProfit)} TWD`,
                 `font-mono font-bold text-xs sm:text-sm ${getPnLColorClass(totalProfit)}`);
+            setOptText('optFootQty', totalQty ? `${totalQty} 口` : '--');
+            setOptText('optFootPnl', `${totalProfit > 0 ? '+' : ''}${fmtOpt(totalProfit)}`,
+                `pt-2 pb-1 px-3 text-right font-mono text-base font-black bg-slate-900/40 ${getPnLColorClass(totalProfit)}`);
+            setOptText('optFootTarget', hasTarget ? `${totalTargetProfit > 0 ? '+' : ''}${fmtOpt(totalTargetProfit)}` : '--',
+                `pt-2 pb-1 px-2 text-right font-mono text-base font-black ${hasTarget ? getPnLColorClass(totalTargetProfit) : 'text-slate-500'}`);
             setOptText('optTotalTarget', hasTarget ? `${totalTargetProfit > 0 ? '+' : ''}${fmtOpt(totalTargetProfit)} TWD` : '--',
                 `font-mono font-bold text-xs sm:text-sm ${hasTarget ? getPnLColorClass(totalTargetProfit) : 'text-slate-500'}`);
             return { premium: totalPremium, profit: totalProfit, qty: totalQty, bcQty: bcQty, bpQty: bpQty, scQty: scQty, spQty: spQty };
