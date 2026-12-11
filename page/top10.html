@@ -137,8 +137,25 @@
   #sum .vs { font-size:12px; color:var(--muted); display:inline-flex; align-items:center; gap:5px; }
   #sum .vs .tr { font-weight:700; }
   #sum .vs .tr.up { color:var(--up); } #sum .vs .tr.dn { color:var(--down); } #sum .vs .tr.eq { color:var(--muted); }
-  #sum table.mini td.y { opacity:.75; }
-  @media (max-width: 520px) { #sum table.mini .y { display:none; } }   /* 手機窄螢幕只保留標題列的昨日比較 */
+  #sum table.mini td.a { white-space:nowrap; }
+  #sum table.mini .yt { opacity:.6; }
+  #sum table.mini .ar { margin:0 6px; color:var(--muted); }
+  #sum table.mini .cg { margin-left:8px; font-size:11px; color:var(--muted); }
+  #sum table.mini .cg.on { color:var(--accent); font-weight:700; }
+  #sum table.mini tr.cgrow td { background:var(--th-bg); }
+  #sum table.mini .vh { display:flex; justify-content:space-between; min-width:96px; margin-left:auto; gap:8px; }
+  @media (max-width: 520px) {   /* 手機：昨日疊在今日上方，省寬度 */
+    #sum table.mini .cg, #sum table.mini .ar { display:none; }
+    #sum table.mini td.a { white-space:normal; }
+    #sum table.mini .yt { display:block; margin-bottom:3px; }
+    #sum table.mini .yt .tag:before { content:"昨 "; }
+    #sum table.mini td .vc, #sum table.mini .vh { min-width:0; }
+    #sum table.mini td, #sum table.mini th { padding-left:3px; padding-right:3px; }
+  }
+  #sum .jg { margin:0 0 8px; padding:8px 10px; border-radius:8px; background:var(--th-bg); font-size:13px; line-height:1.6; }
+  #sum .jg .jt { font-weight:700; display:flex; align-items:center; gap:6px; margin-bottom:2px; }
+  #sum .jg ul { margin:0; padding-left:18px; }
+  #sum .jg li { color:var(--fg); }
   #sum .foot { margin-top:6px; font-size:11px; color:var(--muted); line-height:1.5; }
   .m { color:var(--muted); font-size:12px; }
   .pn { display:inline-block; min-width:18px; padding:0 5px; margin-right:5px; border-radius:8px; font-weight:700; font-size:11px; line-height:16px; text-align:center; vertical-align:1px; background:var(--chip); color:var(--chip-fg); }
@@ -328,6 +345,48 @@ function shortAct(x) { // 期貨／買權／賣權 的簡短動作
     .replace("加賣買權", "加賣").replace("回補買權", "回補").replace("加買買權", "加買")
     .replace("加賣賣權", "加賣").replace("回補賣權", "回補").replace("加買賣權", "加買");
 }
+// 判斷：把期貨、選擇權、台指期漲跌、連續天數放在一起解讀（規則式，僅供參考）
+function judge(days, a) {
+  var L = days[days.length - 1], out = [];
+  var f = L.futAllChg, F = L.futAll, c = L.callAllChg, p = L.putAllChg, px = L.change;
+  var big = function (v, th) { return v != null && Math.abs(v) >= th; };
+  // 1. 期貨：存量方向＋今日增減
+  if (F != null && f != null) {
+    if (!big(f, TH.fut)) out.push("期貨部位變化不大，仍維持" + (F > 0 ? "淨多 " : F < 0 ? "淨空 " : "中性 ") + fmt(Math.abs(F)) + " 口");
+    else if (F > 0 && f < 0) out.push("期貨仍是淨多，但今天減了 " + fmt(-f) + " 口，多方轉保守、偏向獲利了結");
+    else if (F > 0 && f > 0) out.push("期貨淨多再加 " + fmt(f) + " 口，多方態度積極");
+    else if (F < 0 && f < 0) out.push("期貨淨空再加 " + fmt(-f) + " 口，空方態度積極");
+    else if (F < 0 && f > 0) out.push("期貨仍是淨空，但回補 " + fmt(f) + " 口，空方力道減弱");
+  }
+  // 2. 期貨 × 台指期漲跌
+  if (big(f, TH.fut) && px != null && Math.abs(px) >= 50) {
+    if (px > 0 && f > 0) out.push("台指期上漲同時加多，價量同向，多方確認");
+    else if (px < 0 && f < 0) out.push("台指期下跌同時減多／加空，順勢偏空");
+    else if (px < 0 && f > 0) out.push("台指期下跌卻加多，屬逢低承接，留意是否止跌");
+    else if (px > 0 && f < 0) out.push("台指期上漲卻減多，屬逢高調節，上漲力道存疑");
+  }
+  // 3. 選擇權組合
+  var cs = big(c, TH.opt) ? (c < 0 ? "賣" : "補") : "", ps = big(p, TH.opt) ? (p < 0 ? "賣" : "補") : "";
+  if (cs === "補" && ps === "補") out.push("買權、賣權同時回補，賣方撤出 → 預期波動變大，可能出現較大走勢");
+  else if (cs === "賣" && ps === "賣") out.push("買權、賣權同時加賣 → 預期區間整理，上下檔都有守");
+  else if (cs === "賣" && ps === "補") out.push("加賣買權、回補賣權 → 上檔加壓、下檔撤撐，選擇權偏空");
+  else if (cs === "補" && ps === "賣") out.push("回補買權、加賣賣權 → 上檔解壓、下檔加撐，選擇權偏多");
+  else if (cs === "賣") out.push("加賣買權，上檔壓力增加");
+  else if (cs === "補") out.push("回補買權，上檔壓力解除");
+  else if (ps === "賣") out.push("加賣賣權，下檔支撐增加");
+  else if (ps === "補") out.push("回補賣權，下檔支撐撤掉");
+  // 4. 期貨與選擇權是否一致
+  var fs = big(f, TH.fut) ? (f > 0 ? 1 : -1) : 0, os = (cs === "賣" ? -1 : cs === "補" ? 1 : 0) + (ps === "賣" ? 1 : ps === "補" ? -1 : 0);
+  if (fs && os && Math.sign(os) === fs) out.push("期貨與選擇權方向一致，訊號較可信");
+  else if (fs && os && Math.sign(os) !== fs) out.push("期貨與選擇權方向相反，訊號互相抵銷，宜觀望");
+  // 5. 連續性
+  var sf = streak(days, "futAllChg");
+  if (sf.n >= 3) out.push("期貨已連 " + sf.n + " 日" + (sf.s > 0 ? "增多" : "減多") + "，屬持續性動作，不是單日雜訊");
+  // 結論
+  var end = { "偏多": "整體偏多，留意上攻", "略偏多": "整體略偏多，等待確認", "多空分歧": "多空訊號分歧，方向未定，宜觀望",
+    "略偏空": "整體略偏空，留意轉弱", "偏空": "整體偏空，留意下跌風險", "按兵不動": "主力沒有明顯動作，維持原判斷" }[a.v];
+  return { pts: out, end: end };
+}
 function summary(days) {
   var L = days[days.length - 1], a = act(L);
   var P = days.length > 1 ? days[days.length - 2] : null, pa = P ? act(P) : null;   // 昨日（前一交易日）
@@ -343,7 +402,12 @@ function summary(days) {
   var row = function (name, k, it, pit) {
     var c1 = L[k + "All"], d1 = L[k + "AllChg"], c2 = L[k + "Near"], d2 = L[k + "NearChg"];
     var tag = it ? '<span class="tag ' + (it.s > 0 ? "rt-long" : it.s < 0 ? "rt-short" : "rt-na") + '">' + shortAct(it) + "</span>" : "";
-    return '<tr><td class="k">' + name + '</td><td class="a">' + tag + "</td>" + (pa ? '<td class="a y">' + tagOf(pit) + "</td>" : "") +
+    // 昨日 → 今日：動作不同就標「轉變」並整列標示
+    var chg = pa && it && pit && shortAct(it) !== shortAct(pit);
+    var cmpCell = pa
+      ? '<span class="yt">' + tagOf(pit) + '</span><span class="ar">→</span>' + tag + '<span class="cg ' + (chg ? "on" : "") + '">' + (chg ? "轉變" : "延續") + "</span>"
+      : tag;
+    return '<tr' + (chg ? ' class="cgrow"' : "") + '><td class="k">' + name + '</td><td class="a">' + cmpCell + "</td>" +
       '<td class="' + cls(c1) + '"><span class="vc">' + badge(k, c1) + "<b>" + sign(c1) + "</b></span>" + '<small class="' + cls(d1) + '">' + chgTxt(d1) + "</small></td>" +
       '<td class="' + cls(c2) + '"><span class="vc">' + badge(k, c2) + "<b>" + sign(c2) + "</b></span>" + '<small class="' + (d2 == null ? "m" : cls(d2)) + '">' + (d2 == null && L.rollover ? "換月" : chgTxt(d2)) + "</small></td></tr>";
   };
@@ -362,7 +426,8 @@ function summary(days) {
   return '<div class="hd"><b>10特主力方向 ' + L.date.slice(5) + (L.settle ? ' <span class="st">結算</span>' : "") + '</b><span class="tag dir ' + a.c + '">' + a.v + "</span>" + cmp +
       (L.close != null ? '<span class="ix">' + (IDX_NAME === "加權指數" ? "加權 " : "台指期 ") + fmt(Math.round(L.close)) + ' <span class="' + cls(L.change) + '">' + chgTxt(L.change == null ? null : Math.round(L.change)) + "</span></span>" : "") + "</div>" +
     '<div class="say">' + say + "</div>" +
-    '<table class="mini"><thead><tr><th></th><th style="text-align:left">' + (pa ? "今日" : "") + "</th>" + (pa ? '<th class="y" style="text-align:left">昨日</th>' : "") + '<th>全月 / Δ</th><th>近月 / Δ</th></tr></thead><tbody>' +
+    (function () { var j = judge(days, a); return j.pts.length ? '<div class="jg"><div class="jt">判斷 <span class="tag sm ' + a.c + '">' + j.end + '</span></div><ul>' + j.pts.map(function (t) { return "<li>" + t + "</li>"; }).join("") + "</ul></div>" : ""; })() +
+    '<table class="mini"><thead><tr><th></th><th style="text-align:left">' + (pa ? "昨日 → 今日" : "今日") + '</th><th><span class="vh"><span>多空</span><span>全月 / Δ</span></span></th><th><span class="vh"><span>多空</span><span>近月 / Δ</span></span></th></tr></thead><tbody>' +
       row("期貨", "fut", it("期貨"), pit("期貨")) + row("買權", "call", it("買權"), pit("買權")) + row("賣權", "put", it("賣權"), pit("賣權")) + "</tbody></table>" +
     '<div class="foot">結構：' + base + (st.length ? "　｜　" + st.join("、") : "") + "</div>";
 }
