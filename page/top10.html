@@ -138,19 +138,15 @@
   #sum .vs .tr { font-weight:700; }
   #sum .vs .tr.up { color:var(--up); } #sum .vs .tr.dn { color:var(--down); } #sum .vs .tr.eq { color:var(--muted); }
   #sum table.mini td.a { white-space:nowrap; }
-  #sum table.mini .yt { opacity:.6; }
-  #sum table.mini .ar { margin:0 6px; color:var(--muted); }
-  #sum table.mini .cg { margin-left:8px; font-size:11px; color:var(--muted); }
-  #sum table.mini .cg.on { color:var(--accent); font-weight:700; }
+  #sum table.mini td.yd .tag { opacity:.55; }
+  #sum table.mini .cg { margin-left:6px; font-size:11px; color:var(--accent); font-weight:700; }
   #sum table.mini tr.cgrow td { background:var(--th-bg); }
   #sum table.mini .vh { display:flex; justify-content:space-between; min-width:96px; margin-left:auto; gap:8px; }
-  @media (max-width: 520px) {   /* 手機：昨日疊在今日上方，省寬度 */
-    #sum table.mini .cg, #sum table.mini .ar { display:none; }
-    #sum table.mini td.a { white-space:normal; }
-    #sum table.mini .yt { display:block; margin-bottom:3px; }
-    #sum table.mini .yt .tag:before { content:"昨 "; }
+  @media (max-width: 520px) {   /* 手機：縮小間距，轉變只用整列底色標示 */
+    #sum table.mini .cg { display:none; }
     #sum table.mini td .vc, #sum table.mini .vh { min-width:0; }
     #sum table.mini td, #sum table.mini th { padding-left:3px; padding-right:3px; }
+    #sum table.mini .tag { padding:1px 6px; font-size:11px; }
   }
   #sum .jg { margin:0 0 8px; padding:8px 10px; border-radius:8px; background:var(--th-bg); font-size:13px; line-height:1.6; }
   #sum .jg .jt { font-weight:700; display:flex; align-items:center; gap:6px; margin-bottom:2px; }
@@ -405,9 +401,9 @@ function summary(days) {
     // 昨日 → 今日：動作不同就標「轉變」並整列標示
     var chg = pa && it && pit && shortAct(it) !== shortAct(pit);
     var cmpCell = pa
-      ? '<span class="yt">' + tagOf(pit) + '</span><span class="ar">→</span>' + tag + '<span class="cg ' + (chg ? "on" : "") + '">' + (chg ? "轉變" : "延續") + "</span>"
-      : tag;
-    return '<tr' + (chg ? ' class="cgrow"' : "") + '><td class="k">' + name + '</td><td class="a">' + cmpCell + "</td>" +
+      ? '<td class="a yd">' + tagOf(pit) + '</td><td class="a">' + tag + (chg ? '<span class="cg">轉變</span>' : "") + "</td>"
+      : '<td class="a">' + tag + "</td>";
+    return '<tr' + (chg ? ' class="cgrow"' : "") + '><td class="k">' + name + "</td>" + cmpCell +
       '<td class="' + cls(c1) + '"><span class="vc">' + badge(k, c1) + "<b>" + sign(c1) + "</b></span>" + '<small class="' + cls(d1) + '">' + chgTxt(d1) + "</small></td>" +
       '<td class="' + cls(c2) + '"><span class="vc">' + badge(k, c2) + "<b>" + sign(c2) + "</b></span>" + '<small class="' + (d2 == null ? "m" : cls(d2)) + '">' + (d2 == null && L.rollover ? "換月" : chgTxt(d2)) + "</small></td></tr>";
   };
@@ -427,7 +423,7 @@ function summary(days) {
       (L.close != null ? '<span class="ix">' + (IDX_NAME === "加權指數" ? "加權 " : "台指期 ") + fmt(Math.round(L.close)) + ' <span class="' + cls(L.change) + '">' + chgTxt(L.change == null ? null : Math.round(L.change)) + "</span></span>" : "") + "</div>" +
     '<div class="say">' + say + "</div>" +
     (function () { var j = judge(days, a); return j.pts.length ? '<div class="jg"><div class="jt">判斷 <span class="tag sm ' + a.c + '">' + j.end + '</span></div><ul>' + j.pts.map(function (t) { return "<li>" + t + "</li>"; }).join("") + "</ul></div>" : ""; })() +
-    '<table class="mini"><thead><tr><th></th><th style="text-align:left">' + (pa ? "昨日 → 今日" : "今日") + '</th><th><span class="vh"><span>多空</span><span>全月 / Δ</span></span></th><th><span class="vh"><span>多空</span><span>近月 / Δ</span></span></th></tr></thead><tbody>' +
+    '<table class="mini"><thead><tr><th></th>' + (pa ? '<th style="text-align:left">昨日</th>' : "") + '<th style="text-align:left">今日</th><th><span class="vh"><span>多空</span><span>全月 / Δ</span></span></th><th><span class="vh"><span>多空</span><span>近月 / Δ</span></span></th></tr></thead><tbody>' +
       row("期貨", "fut", it("期貨"), pit("期貨")) + row("買權", "call", it("買權"), pit("買權")) + row("賣權", "put", it("賣權"), pit("賣權")) + "</tbody></table>" +
     '<div class="foot">結構：' + base + (st.length ? "　｜　" + st.join("、") : "") + "</div>";
 }
