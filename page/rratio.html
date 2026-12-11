@@ -8,6 +8,8 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- FontAwesome Icons -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- SheetJS：讀取 Excel 檔 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
     <!-- Google Fonts -->
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Noto+Sans+TC:wght@300;400;500;700;900&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
     <script>
@@ -180,7 +182,7 @@ html[data-theme="light"] img, html[data-theme="light"] video { filter:invert(1) 
                     <div class="flex items-center gap-1.5">
                         <span class="text-slate-500 font-sans">選擇權</span>
                         <span id="sumOptPnL" class="font-bold text-slate-400">0</span>
-                        <span class="text-slate-400">(<span id="sumOptQty">0</span> 口：BC <span id="sumBcQty">0</span> / BP <span id="sumBpQty">0</span>)</span>
+                        <span class="text-slate-400">(<span id="sumOptQty">0</span> 口：BC <span id="sumBcQty">0</span> / BP <span id="sumBpQty">0</span> / SC <span id="sumScQty">0</span> / SP <span id="sumSpQty">0</span>)</span>
                     </div>
                 </div>
             </div>
@@ -343,6 +345,10 @@ html[data-theme="light"] img, html[data-theme="light"] video { filter:invert(1) 
                             <span class="text-[10px] text-slate-400 block leading-none">盈虧合計</span>
                             <span id="optTotalProfit" class="font-mono font-bold text-xs sm:text-sm">0 TWD</span>
                         </div>
+                        <div class="text-right">
+                            <span class="text-[10px] text-amber-400 block leading-none">試算盈虧合計</span>
+                            <span id="optTotalTarget" class="font-mono font-bold text-xs sm:text-sm text-slate-500">--</span>
+                        </div>
                         <button onclick="addOption('BC')" class="px-3 py-1.5 text-xs font-semibold bg-red-600 hover:bg-red-500 text-white rounded-lg flex items-center gap-1 shadow transition">
                             <i class="fa-solid fa-plus"></i> 買權 BC
                         </button>
@@ -352,9 +358,35 @@ html[data-theme="light"] img, html[data-theme="light"] video { filter:invert(1) 
                     </div>
                 </div>
                 <div id="body-options" class="p-3 space-y-3">
+                    <!-- 匯入券商未平倉：貼上表格 / 上傳 Excel -->
+                    <div class="bg-[#0f131a] rounded-lg border border-purple-900/60 p-2.5 space-y-2">
+                        <div class="flex items-center justify-between gap-2 flex-wrap">
+                            <span class="text-[11px] font-bold text-purple-300 flex items-center gap-1.5">
+                                <i class="fa-solid fa-file-import"></i>匯入券商未平倉（貼上表格 / 上傳 Excel）
+                            </span>
+                            <div class="flex items-center gap-1.5 flex-wrap">
+                                <label class="cursor-pointer px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-emerald-800 hover:bg-emerald-700 text-white flex items-center gap-1">
+                                    <i class="fa-solid fa-file-excel"></i> 上傳 Excel / CSV
+                                    <input type="file" id="optFileInput" accept=".xlsx,.xls,.csv,.txt" class="hidden" onchange="handleOptFileUpload(this)">
+                                </label>
+                                <label class="inline-flex items-center gap-1 text-[10px] text-slate-300 bg-[#181e2a] border border-slate-700 rounded-lg px-2 py-1 cursor-pointer" title="貼上後自動依商品代碼同步：更新口數/均價/市價，新增新部位，移除已不在表上的匯入部位（手動新增的不受影響）">
+                                    <input type="checkbox" id="optAutoApplyToggle" checked class="accent-purple-500">
+                                    <span>貼上即自動同步</span>
+                                </label>
+                            </div>
+                        </div>
+                        <textarea id="optPasteArea" rows="3" oninput="onOptPasteInput()" placeholder="從券商軟體複製未平倉表格（含不含表頭都可以）貼在這裡，例如：&#10;平倉	閃電	TXV37500L6	臺指選擇權F2 12C37500	B	31	99.0806	12	..." class="w-full bg-[#181e2a] border border-slate-700 rounded-lg px-2 py-1.5 font-mono text-[11px] text-slate-200 focus:outline-none focus:border-purple-500 custom-scrollbar"></textarea>
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <button onclick="applyOptImport('sync')" class="px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-purple-700 hover:bg-purple-600 text-white"><i class="fa-solid fa-rotate mr-1"></i>同步更新</button>
+                            <button onclick="applyOptImport('replace')" class="px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700" title="清掉目前所有選擇權部位，改成表格內容">取代全部</button>
+                            <button onclick="clearOptPaste()" class="px-2.5 py-1 text-[11px] rounded-lg text-slate-400 hover:text-slate-200">清空貼上區</button>
+                            <span id="optImportMsg" class="text-[11px] font-mono text-slate-400"></span>
+                        </div>
+                    </div>
+
                     <div id="optionsContainer" class="overflow-x-auto"></div>
                     <div class="text-[10px] text-slate-500 leading-relaxed">
-                        權利金 = 進場價格 × 口數 × 50　｜　損益(點) = 委買價格 − 進場價格　｜　盈虧 = 損益(點) × 口數 × 50。進場價格或口數留空代表沒有部位；委買價格留空則該筆不計損益。「平倉」會以委買價格當平倉價，損益加進預設權益數與已平倉損益並記入平倉明細；未平倉的選擇權損益會併入帳戶權益與風險指標。
+                        權利金 = 進場價格 × 口數 × 50　｜　損益(點) = 買方：委買價格 − 進場價格；賣方(SC/SP)：進場價格 − 委買價格　｜　盈虧 = 損益(點) × 口數 × 50。匯入時「參考市價」會填入委買價格欄。「試算平倉價」自己填，用來先算停利/停損盈虧，重新貼上表格不會覆蓋；有填時「平倉」會用它當平倉價（平倉前會跳出損益確認）。進場價格或口數留空代表沒有部位；委買價格留空則該筆不計損益。「平倉」會以委買價格當平倉價，損益加進預設權益數與已平倉損益並記入平倉明細；未平倉的選擇權損益會併入帳戶權益與風險指標。
                     </div>
                 </div>
             </div>
@@ -1748,6 +1780,8 @@ html[data-theme="light"] img, html[data-theme="light"] video { filter:invert(1) 
             setOptText('sumOptQty', String(optTotals.qty));
             setOptText('sumBcQty', String(optTotals.bcQty));
             setOptText('sumBpQty', String(optTotals.bpQty));
+            setOptText('sumScQty', String(optTotals.scQty));
+            setOptText('sumSpQty', String(optTotals.spQty));
 
             const futEl = document.getElementById('outFuturesPnL');
             futEl.innerText = formatNTD(futuresPnL);
@@ -1984,6 +2018,7 @@ html[data-theme="light"] img, html[data-theme="light"] video { filter:invert(1) 
             state.optionLegs.push({
                 id: Date.now() + Math.floor(Math.random() * 100000),
                 type: type,
+                side: 'B',
                 strike: '', entry: '', bid: '', qty: 1
             });
             renderOptions();
@@ -2000,21 +2035,32 @@ html[data-theme="light"] img, html[data-theme="light"] video { filter:invert(1) 
         function closeOption(id) {
             const o = state.optionLegs.find(x => x.id === id);
             if (!o) return;
-            const entry = numOrNull(o.entry), qty = numOrNull(o.qty), bid = numOrNull(o.bid);
+            const entry = numOrNull(o.entry), qty = numOrNull(o.qty);
+            const target = numOrNull(o.target);
+            // 有填「試算平倉價」就用它平倉，否則用委買價格
+            const bid = target !== null ? target : numOrNull(o.bid);
             if (entry === null || entry <= 0 || qty === null || qty <= 0 || bid === null) {
-                alert('⚠️ 平倉前請先填好進場價格、委買價格（當作平倉價）與口數');
+                alert('⚠️ 平倉前請先填好進場價格、口數，以及試算平倉價或委買價格（當作平倉價）');
                 return;
             }
-            const pts = bid - entry;
+            const isSell = o.side === 'S';
+            const pts = isSell ? (entry - bid) : (bid - entry);
             const pnl = Math.round(pts * qty * OPT_MULT);
+            const ok = confirm(
+                `確認平倉？\n\n${optLabel(o)} ${o.strike || ''}　${qty} 口\n` +
+                `進場 ${entry} → 平倉 ${bid}（${target !== null ? '試算平倉價' : '委買價格'}）\n` +
+                `損益 ${pts > 0 ? '+' : ''}${fmtOpt(pts)} 點 ＝ ${pnl > 0 ? '+' : ''}${pnl.toLocaleString()} 元\n\n` +
+                `按「確定」會把損益加進權益數並記入平倉明細。`
+            );
+            if (!ok) return;
 
             defaultEquityInput.value = (parseFloat(defaultEquityInput.value) || 0) + pnl;
             closedPnLInput.value = (parseFloat(closedPnLInput.value) || 0) + pnl;
 
             state.closedHistory.unshift({
                 time: new Date().toLocaleTimeString('zh-TW', { hour12: false }),
-                symbolName: `${o.type === 'BP' ? '賣權 BP' : '買權 BC'}${o.strike !== '' && o.strike !== undefined ? ' ' + o.strike : ''}`,
-                sideName: '買進',
+                symbolName: `${optLabel(o)}${o.strike !== '' && o.strike !== undefined ? ' ' + o.strike : ''}`,
+                sideName: isSell ? '賣出' : '買進',
                 qty: qty,
                 costPrice: entry,
                 closePrice: bid,
@@ -2028,10 +2074,20 @@ html[data-theme="light"] img, html[data-theme="light"] video { filter:invert(1) 
             calculate();
         }
 
-        function setOptType(id, type) {
+        // 類型代碼：BC 買進買權 / BP 買進賣權 / SC 賣出買權 / SP 賣出賣權
+        // （資料上 type 仍沿用 'BC'=買權、'BP'=賣權，side 另記 'B' 或 'S'）
+        function optCode(o) {
+            return (o.side === 'S' ? 'S' : 'B') + (o.type === 'BP' ? 'P' : 'C');
+        }
+        function optLabel(o) {
+            return { BC: '買權 BC', BP: '賣權 BP', SC: '賣出買權 SC', SP: '賣出賣權 SP' }[optCode(o)];
+        }
+
+        function setOptType(id, code) {
             const o = state.optionLegs.find(x => x.id === id);
             if (!o) return;
-            o.type = type;
+            o.side = code[0] === 'S' ? 'S' : 'B';
+            o.type = code[1] === 'P' ? 'BP' : 'BC';
             renderOptions();
             calculate();
         }
@@ -2041,6 +2097,30 @@ html[data-theme="light"] img, html[data-theme="light"] video { filter:invert(1) 
             if (!o) return;
             const v = parseFloat(value);
             o[field] = (value === '' || isNaN(v)) ? '' : v;
+            calculate();
+        }
+
+        // 選擇權跳動點：<10 為 0.1、<50 為 0.5、<500 為 1、<1000 為 5、其餘 10
+        function optTick(p) {
+            if (p < 10) return 0.1;
+            if (p < 50) return 0.5;
+            if (p < 500) return 1;
+            if (p < 1000) return 5;
+            return 10;
+        }
+
+        function stepOptTarget(id, dir) {
+            const o = state.optionLegs.find(x => x.id === id);
+            if (!o) return;
+            let base = numOrNull(o.target);
+            if (base === null) base = numOrNull(o.bid);
+            if (base === null) base = numOrNull(o.entry) || 0;
+            const tick = optTick(dir > 0 ? base : Math.max(base - 0.0001, 0));
+            let v = Math.max(0, base + dir * tick);
+            v = Math.round(v / tick) * tick;
+            o.target = Math.round(v * 10) / 10;
+            const el = document.getElementById(`opt-target-${id}`);
+            if (el) el.value = o.target;
             calculate();
         }
 
@@ -2073,15 +2153,21 @@ html[data-theme="light"] img, html[data-theme="light"] video { filter:invert(1) 
                 return;
             }
             const rows = state.optionLegs.map(o => {
-                const isBC = o.type !== 'BP';
-                const typeCls = isBC ? 'bg-red-600 text-white' : 'bg-green-600 text-white';
+                const code = optCode(o);
+                const typeCls = {
+                    BC: 'bg-red-600 text-white',
+                    BP: 'bg-green-600 text-white',
+                    SC: 'bg-red-950 text-red-300 border border-red-600',
+                    SP: 'bg-green-950 text-green-300 border border-green-600'
+                }[code];
+                const opt = (v, t) => `<option value="${v}" ${code === v ? 'selected' : ''} class="bg-[#181e2a] text-white">${t}</option>`;
                 return `
                 <tr class="border-t border-slate-800/60">
                     <td class="py-1.5 pr-1.5">
                         <select onchange="setOptType(${o.id}, this.value)" class="${typeCls} rounded font-bold text-[11px] px-1.5 py-1.5 focus:outline-none">
-                            <option value="BC" ${isBC ? 'selected' : ''} class="bg-[#181e2a] text-white">BC 買權</option>
-                            <option value="BP" ${!isBC ? 'selected' : ''} class="bg-[#181e2a] text-white">BP 賣權</option>
+                            ${opt('BC', 'BC 買權')}${opt('BP', 'BP 賣權')}${opt('SC', 'SC 賣出買權')}${opt('SP', 'SP 賣出賣權')}
                         </select>
+                        ${o.code ? `<div class="text-[9px] text-slate-500 font-mono mt-0.5" title="由匯入建立，同步時依此代碼更新">${o.code}</div>` : ''}
                     </td>
                     <td class="py-1.5 px-1">${optInput(o.id, 'strike', o.strike, 100, '履約價')}</td>
                     <td class="py-1.5 px-1">${optInput(o.id, 'entry', o.entry, 0.1, '成本')}</td>
@@ -2090,6 +2176,14 @@ html[data-theme="light"] img, html[data-theme="light"] video { filter:invert(1) 
                     <td id="opt-prem-${o.id}" class="py-1.5 px-2 text-right font-mono text-slate-200">--</td>
                     <td id="opt-pts-${o.id}" class="py-1.5 px-2 text-right font-mono text-slate-400">--</td>
                     <td id="opt-pnl-${o.id}" class="py-1.5 px-2 text-right font-mono text-slate-400">--</td>
+                    <td class="py-1.5 px-1 border-l border-amber-900/50">
+                        <div class="flex items-center gap-0.5">
+                            <button onclick="stepOptTarget(${o.id}, -1)" class="px-1 py-1 bg-slate-800 hover:bg-slate-700 rounded text-[10px] font-bold text-slate-300">-</button>
+                            <input type="number" id="opt-target-${o.id}" step="1" value="${o.target === '' || o.target === undefined || o.target === null ? '' : o.target}" placeholder="停利價" onfocus="this.select()" onkeydown="handleEnterKey(event)" oninput="updateOpt(${o.id}, 'target', this.value)" class="w-full min-w-[64px] bg-[#0f131a] border border-amber-700/60 rounded-lg px-1.5 py-1.5 font-mono text-amber-300 text-xs font-bold focus:outline-none focus:border-amber-400">
+                            <button onclick="stepOptTarget(${o.id}, 1)" class="px-1 py-1 bg-slate-800 hover:bg-slate-700 rounded text-[10px] font-bold text-slate-300">+</button>
+                        </div>
+                    </td>
+                    <td id="opt-tpnl-${o.id}" class="py-1.5 px-2 text-right font-mono text-slate-500">--</td>
                     <td class="py-1.5 pl-1 text-right whitespace-nowrap">
                         <button onclick="closeOption(${o.id})" class="px-2.5 py-1 bg-blue-600 hover:bg-blue-500 text-white rounded text-[10px] font-bold shadow" title="以委買價格平倉，損益加回預設權益數與已平倉損益"><i class="fa-solid fa-check-double"></i> 平倉</button>
                         <button onclick="deleteOption(${o.id})" class="px-2 py-1 bg-slate-800 hover:bg-rose-900 text-slate-300 rounded text-[10px] border border-slate-700 hover:border-rose-700 transition" title="刪除此筆"><i class="fa-solid fa-trash-can text-rose-400"></i></button>
@@ -2097,7 +2191,7 @@ html[data-theme="light"] img, html[data-theme="light"] video { filter:invert(1) 
                 </tr>`;
             }).join('');
             container.innerHTML = `
-                <table class="w-full text-left border-collapse min-w-[780px]">
+                <table class="w-full text-left border-collapse min-w-[980px]">
                     <thead>
                         <tr class="text-[10px] text-slate-400 font-semibold">
                             <th class="pb-1">類型</th>
@@ -2108,6 +2202,8 @@ html[data-theme="light"] img, html[data-theme="light"] video { filter:invert(1) 
                             <th class="pb-1 px-2 text-right">權利金</th>
                             <th class="pb-1 px-2 text-right">損益(點)</th>
                             <th class="pb-1 px-2 text-right">盈虧</th>
+                            <th class="pb-1 px-1 text-amber-300 border-l border-amber-900/50" title="自己輸入想平倉/停利的價格，重新貼上券商表格不會被覆蓋">試算平倉價</th>
+                            <th class="pb-1 px-2 text-right text-amber-300">試算盈虧</th>
                             <th class="pb-1"></th>
                         </tr>
                     </thead>
@@ -2119,7 +2215,8 @@ html[data-theme="light"] img, html[data-theme="light"] video { filter:invert(1) 
         function calcOptions() {
             let totalPremium = 0;
             let totalProfit = 0;
-            let totalQty = 0, bcQty = 0, bpQty = 0;
+            let totalQty = 0, bcQty = 0, bpQty = 0, scQty = 0, spQty = 0;
+            let totalTargetProfit = 0, hasTarget = false;
             state.optionLegs.forEach(o => {
                 const entry = numOrNull(o.entry);
                 const qty = numOrNull(o.qty);
@@ -2127,14 +2224,32 @@ html[data-theme="light"] img, html[data-theme="light"] video { filter:invert(1) 
                 const hasLeg = entry !== null && entry > 0 && qty !== null && qty > 0;
 
                 const premium = hasLeg ? entry * qty * OPT_MULT : null;
-                const pts = (hasLeg && bid !== null) ? (bid - entry) : null;
+                const isSell = o.side === 'S';
+                const pts = (hasLeg && bid !== null) ? (isSell ? entry - bid : bid - entry) : null;
                 const pnl = pts !== null ? pts * qty * OPT_MULT : null;
                 if (premium !== null) totalPremium += premium;
                 if (hasLeg) {
                     totalQty += qty;
-                    if (o.type === 'BP') bpQty += qty; else bcQty += qty;
+                    const c = optCode(o);
+                    if (c === 'BC') bcQty += qty;
+                    else if (c === 'BP') bpQty += qty;
+                    else if (c === 'SC') scQty += qty;
+                    else spQty += qty;
                 }
                 if (pnl !== null) totalProfit += pnl;
+
+                // 試算平倉價 → 試算盈虧（未填則顯示 --）
+                const target = numOrNull(o.target);
+                if (hasLeg && target !== null) {
+                    const tPts = isSell ? entry - target : target - entry;
+                    const tPnl = tPts * qty * OPT_MULT;
+                    totalTargetProfit += tPnl;
+                    hasTarget = true;
+                    setOptText(`opt-tpnl-${o.id}`, `${tPnl > 0 ? '+' : ''}${fmtOpt(tPnl)}`,
+                        `py-1.5 px-2 text-right font-mono font-bold ${getPnLColorClass(tPnl)}`);
+                } else {
+                    setOptText(`opt-tpnl-${o.id}`, '--', 'py-1.5 px-2 text-right font-mono text-slate-500');
+                }
 
                 setOptText(`opt-prem-${o.id}`, premium !== null ? fmtOpt(premium) : '--');
                 setOptText(`opt-pts-${o.id}`,
@@ -2147,7 +2262,244 @@ html[data-theme="light"] img, html[data-theme="light"] video { filter:invert(1) 
             setOptText('optTotalPremium', fmtOpt(totalPremium));
             setOptText('optTotalProfit', `${totalProfit > 0 ? '+' : ''}${fmtOpt(totalProfit)} TWD`,
                 `font-mono font-bold text-xs sm:text-sm ${getPnLColorClass(totalProfit)}`);
-            return { premium: totalPremium, profit: totalProfit, qty: totalQty, bcQty: bcQty, bpQty: bpQty };
+            setOptText('optTotalTarget', hasTarget ? `${totalTargetProfit > 0 ? '+' : ''}${fmtOpt(totalTargetProfit)} TWD` : '--',
+                `font-mono font-bold text-xs sm:text-sm ${hasTarget ? getPnLColorClass(totalTargetProfit) : 'text-slate-500'}`);
+            return { premium: totalPremium, profit: totalProfit, qty: totalQty, bcQty: bcQty, bpQty: bpQty, scQty: scQty, spQty: spQty };
+        }
+
+        // ===== 匯入券商未平倉（貼上表格 / 上傳 Excel、CSV） =====
+        const OPT_CODE_RE = /^[A-Z0-9]{3}(\d{3,6})([A-X])(\d)$/; // 例：TXV37500L6（A~L 買權、M~X 賣權）
+
+        function cleanNum(v) {
+            if (v === null || v === undefined) return NaN;
+            const s = String(v).replace(/[,\s$]/g, '').replace(/^\((.*)\)$/, '-$1');
+            return s === '' ? NaN : parseFloat(s);
+        }
+
+        function parseSide(v) {
+            const s = String(v || '').trim().toUpperCase();
+            if (s === 'B' || s === '買' || s === '買進' || s === 'BUY') return 'B';
+            if (s === 'S' || s === '賣' || s === '賣出' || s === 'SELL') return 'S';
+            return null;
+        }
+
+        // 由商品名稱（…12C37500 / …P36000）或商品代碼判斷買權/賣權與履約價
+        function detectOption(code, name) {
+            const n = String(name || '').trim();
+            let m = n.match(/([CP])\s*(\d{3,6})\s*$/i);
+            if (m) return { cp: m[1].toUpperCase(), strike: parseInt(m[2], 10) };
+            if (/買權/.test(n) || /賣權/.test(n)) {
+                const k = n.match(/(\d{3,6})\s*$/);
+                if (k) return { cp: /買權/.test(n) ? 'C' : 'P', strike: parseInt(k[1], 10) };
+            }
+            m = String(code || '').trim().toUpperCase().match(OPT_CODE_RE);
+            if (m) return { cp: m[2] <= 'L' ? 'C' : 'P', strike: parseInt(m[1], 10) };
+            return null;
+        }
+
+        const OPT_HEADERS = {
+            code:  ['商品代碼', '代碼', '契約代碼'],
+            name:  ['商品名稱', '名稱', '商品'],
+            side:  ['買/賣', '買賣別', '買賣', '多空'],
+            qty:   ['總口數', '未平倉口數', '可平倉口數', '口數'],
+            entry: ['成交均價', '平均成本', '均價', '成交價'],
+            price: ['參考市價', '市價', '現價', '最新價', '委買價']
+        };
+
+        function findHeaderMap(row) {
+            const cells = row.map(c => String(c || '').trim());
+            if (!cells.some(c => c === '商品名稱' || c === '商品代碼')) return null;
+            const map = {};
+            Object.keys(OPT_HEADERS).forEach(k => {
+                for (const h of OPT_HEADERS[k]) {
+                    const i = cells.indexOf(h);
+                    if (i > -1) { map[k] = i; break; }
+                }
+            });
+            return map;
+        }
+
+        // 沒表頭時：找到商品代碼欄，之後的「買/賣」欄前面是名稱，後面依序是 口數、均價、市價
+        function parseRowNoHeader(cells) {
+            const ci = cells.findIndex(c => OPT_CODE_RE.test(String(c).trim().toUpperCase()));
+            if (ci < 0) return null;
+            const si = cells.findIndex((c, i) => i > ci && parseSide(c));
+            if (si < 0) return null;
+            return {
+                code: cells[ci], name: cells.slice(ci + 1, si).join(' '),
+                side: cells[si], qty: cells[si + 1], entry: cells[si + 2], price: cells[si + 3]
+            };
+        }
+
+        // aoa = 二維陣列（每列一個陣列）
+        function parseOptRows(aoa) {
+            let map = null;
+            const out = [];
+            let skipped = 0;
+            aoa.forEach(rawRow => {
+                const row = (rawRow || []).map(c => (c === null || c === undefined) ? '' : String(c).trim());
+                if (!row.some(c => c !== '')) return;
+                const hm = findHeaderMap(row);
+                if (hm) { map = hm; return; }
+
+                let r = null;
+                if (map && map.side !== undefined && map.qty !== undefined && map.entry !== undefined) {
+                    r = {
+                        code: map.code !== undefined ? row[map.code] : '',
+                        name: map.name !== undefined ? row[map.name] : '',
+                        side: row[map.side], qty: row[map.qty], entry: row[map.entry],
+                        price: map.price !== undefined ? row[map.price] : ''
+                    };
+                }
+                if (!r || !parseSide(r.side)) r = parseRowNoHeader(row);
+                if (!r) { skipped++; return; }
+
+                const opt = detectOption(r.code, r.name);
+                const side = parseSide(r.side);
+                const qty = cleanNum(r.qty);
+                const entry = cleanNum(r.entry);
+                const price = cleanNum(r.price);
+                if (!opt || !side || !(qty > 0) || isNaN(entry)) { skipped++; return; }
+
+                const code = String(r.code || '').trim().toUpperCase() || `${side}${opt.cp}${opt.strike}`;
+                out.push({ code, side, cp: opt.cp, strike: opt.strike, qty, entry, price: isNaN(price) ? '' : price });
+            });
+
+            // 同代碼同方向合併（加權均價）
+            const merged = {};
+            const order = [];
+            out.forEach(l => {
+                const key = l.code + '|' + l.side;
+                if (!merged[key]) { merged[key] = Object.assign({}, l, { costSum: l.entry * l.qty }); order.push(key); return; }
+                const m = merged[key];
+                m.qty += l.qty;
+                m.costSum += l.entry * l.qty;
+                if (l.price !== '') m.price = l.price;
+            });
+            const legs = order.map(k => {
+                const m = merged[k];
+                return { code: m.code, side: m.side, cp: m.cp, strike: m.strike, qty: m.qty, entry: Math.round(m.costSum / m.qty * 10000) / 10000, price: m.price };
+            });
+            return { legs, skipped };
+        }
+
+        function splitTextToAoa(text) {
+            return String(text || '').replace(/\r/g, '').split('\n').map(line => {
+                if (line.includes('\t')) return line.split('\t');
+                if (line.includes(',') && !/\d,\d{3}/.test(line)) return line.split(',');
+                return line.trim().split(/\s+/);
+            });
+        }
+
+        function showOptImportMsg(text, kind) {
+            const el = document.getElementById('optImportMsg');
+            if (!el) return;
+            el.innerText = text;
+            el.className = 'text-[11px] font-mono ' + (kind === 'ok' ? 'text-emerald-400' : kind === 'warn' ? 'text-amber-400' : 'text-slate-400');
+        }
+
+        // mode: 'sync' = 依代碼更新/新增，移除已不在表上的匯入部位（手動新增的保留）；'replace' = 全部換掉
+        function applyParsedOptions(parsed, mode, srcLabel) {
+            const { legs, skipped } = parsed;
+            if (!legs.length) {
+                showOptImportMsg(`⚠️ 沒有讀到選擇權部位${skipped ? `（略過 ${skipped} 列）` : ''}`, 'warn');
+                return false;
+            }
+            const keyOf = l => l.code + '|' + (l.side === 'S' ? 'S' : 'B');
+            let added = 0, updated = 0, removed = 0;
+            const now = Date.now();
+
+            if (mode === 'replace') {
+                removed = state.optionLegs.length;
+                state.optionLegs = [];
+            }
+            const incoming = new Set(legs.map(keyOf));
+            if (mode === 'sync') {
+                const before = state.optionLegs.length;
+                state.optionLegs = state.optionLegs.filter(o => !o.code || incoming.has(keyOf(o)));
+                removed = before - state.optionLegs.length;
+            }
+            legs.forEach((l, i) => {
+                const fields = { code: l.code, side: l.side, type: l.cp === 'P' ? 'BP' : 'BC', strike: l.strike, entry: l.entry, qty: l.qty, bid: l.price };
+                const existing = state.optionLegs.find(o => o.code && keyOf(o) === keyOf(l));
+                if (existing) { Object.assign(existing, fields); updated++; }
+                else { state.optionLegs.push(Object.assign({ id: now + i + Math.floor(Math.random() * 100000) }, fields)); added++; }
+            });
+
+            renderOptions();
+            calculate();
+            const t = new Date().toLocaleTimeString('zh-TW', { hour12: false });
+            showOptImportMsg(`✅ ${t} ${srcLabel}：新增 ${added}、更新 ${updated}、移除 ${removed}${skipped ? `，略過 ${skipped} 列（非選擇權/格式不符）` : ''}`, 'ok');
+            return true;
+        }
+
+        function applyOptImport(mode) {
+            const text = document.getElementById('optPasteArea').value;
+            if (!text.trim()) { showOptImportMsg('⚠️ 請先貼上券商表格或上傳檔案', 'warn'); return; }
+            applyParsedOptions(parseOptRows(splitTextToAoa(text)), mode, '貼上');
+        }
+
+        let optPasteTimer = null;
+        function onOptPasteInput() {
+            const auto = document.getElementById('optAutoApplyToggle');
+            clearTimeout(optPasteTimer);
+            optPasteTimer = setTimeout(() => {
+                const text = document.getElementById('optPasteArea').value;
+                if (!text.trim()) { showOptImportMsg(''); return; }
+                const parsed = parseOptRows(splitTextToAoa(text));
+                if (auto && auto.checked) {
+                    applyParsedOptions(parsed, 'sync', '貼上');
+                } else {
+                    showOptImportMsg(`讀到 ${parsed.legs.length} 筆選擇權部位，按「同步更新」或「取代全部」套用`, parsed.legs.length ? '' : 'warn');
+                }
+            }, 300);
+        }
+
+        function clearOptPaste() {
+            document.getElementById('optPasteArea').value = '';
+            showOptImportMsg('');
+        }
+
+        function decodeTextBuffer(buf) {
+            try { return new TextDecoder('utf-8', { fatal: true }).decode(buf); }
+            catch (e) {
+                try { return new TextDecoder('big5').decode(buf); } // 台灣券商匯出的 CSV 常是 Big5
+                catch (e2) { return new TextDecoder('utf-8').decode(buf); }
+            }
+        }
+
+        function handleOptFileUpload(input) {
+            const file = input.files && input.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = () => {
+                try {
+                    const buf = reader.result;
+                    let aoa;
+                    if (/\.(csv|txt)$/i.test(file.name)) {
+                        aoa = splitTextToAoa(decodeTextBuffer(buf));
+                    } else {
+                        if (typeof XLSX === 'undefined') { showOptImportMsg('⚠️ Excel 讀取元件未載入（需連網），可改用貼上或 CSV', 'warn'); return; }
+                        const wb = XLSX.read(new Uint8Array(buf), { type: 'array' });
+                        // 依序找第一個讀得到選擇權部位的工作表
+                        aoa = [];
+                        for (const sn of wb.SheetNames) {
+                            const rows = XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, raw: false, defval: '' });
+                            if (parseOptRows(rows).legs.length) { aoa = rows; break; }
+                            if (!aoa.length) aoa = rows;
+                        }
+                    }
+                    const mode = document.getElementById('optAutoApplyToggle').checked ? 'sync' : 'replace';
+                    applyParsedOptions(parseOptRows(aoa), mode, file.name);
+                } catch (err) {
+                    console.error(err);
+                    showOptImportMsg('⚠️ 檔案讀取失敗：' + err.message, 'warn');
+                } finally {
+                    input.value = '';
+                }
+            };
+            reader.onerror = () => { showOptImportMsg('⚠️ 檔案讀取失敗', 'warn'); input.value = ''; };
+            reader.readAsArrayBuffer(file);
         }
 
         document.getElementById('colorModeBtn').addEventListener('click', () => {
