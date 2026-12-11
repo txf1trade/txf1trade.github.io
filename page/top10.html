@@ -134,6 +134,11 @@
   #sum table.mini td.k { text-align:left; color:var(--fg); font-weight:600; }
   #sum table.mini td.a { text-align:left; }
   #sum table.mini small { display:block; font-size:11px; }
+  #sum .vs { font-size:12px; color:var(--muted); display:inline-flex; align-items:center; gap:5px; }
+  #sum .vs .tr { font-weight:700; }
+  #sum .vs .tr.up { color:var(--up); } #sum .vs .tr.dn { color:var(--down); } #sum .vs .tr.eq { color:var(--muted); }
+  #sum table.mini td.y { opacity:.75; }
+  @media (max-width: 520px) { #sum table.mini .y { display:none; } }   /* 手機窄螢幕只保留標題列的昨日比較 */
   #sum .foot { margin-top:6px; font-size:11px; color:var(--muted); line-height:1.5; }
   .m { color:var(--muted); font-size:12px; }
   .pn { display:inline-block; min-width:18px; padding:0 5px; margin-right:5px; border-radius:8px; font-weight:700; font-size:11px; line-height:16px; text-align:center; vertical-align:1px; background:var(--chip); color:var(--chip-fg); }
@@ -325,6 +330,7 @@ function shortAct(x) { // 期貨／買權／賣權 的簡短動作
 }
 function summary(days) {
   var L = days[days.length - 1], a = act(L);
+  var P = days.length > 1 ? days[days.length - 2] : null, pa = P ? act(P) : null;   // 昨日（前一交易日）
   var moves = a.items.filter(function (x) { return x.s; }).map(function (x) { return x.k + shortAct(x) + (x.why ? "（" + x.why + "）" : ""); });
   var say = (moves.length ? moves.join("、") + " → " : "") + SAY[a.v];
   // 部位結構一句（看存量）
@@ -333,23 +339,31 @@ function summary(days) {
   else if (sp > 2 * Math.max(sc, 1) && sp >= 3000) tone = "賣賣權為主，看「不跌」";
   else if (sc >= 3000 && sp >= 3000) tone = "買賣權都賣，看區間整理";
   var base = "期貨" + (L.futAll > 0 ? "淨多" : L.futAll < 0 ? "淨空" : "中性") + (tone ? "＋" + tone : "");
-  var row = function (name, k, it) {
+  var tagOf = function (x) { return x ? '<span class="tag sm ' + (x.s > 0 ? "rt-long" : x.s < 0 ? "rt-short" : "rt-na") + '">' + shortAct(x) + "</span>" : '<span class="m">-</span>'; };
+  var row = function (name, k, it, pit) {
     var c1 = L[k + "All"], d1 = L[k + "AllChg"], c2 = L[k + "Near"], d2 = L[k + "NearChg"];
     var tag = it ? '<span class="tag ' + (it.s > 0 ? "rt-long" : it.s < 0 ? "rt-short" : "rt-na") + '">' + shortAct(it) + "</span>" : "";
-    return '<tr><td class="k">' + name + '</td><td class="a">' + tag + "</td>" +
+    return '<tr><td class="k">' + name + '</td><td class="a">' + tag + "</td>" + (pa ? '<td class="a y">' + tagOf(pit) + "</td>" : "") +
       '<td class="' + cls(c1) + '"><span class="vc">' + badge(k, c1) + "<b>" + sign(c1) + "</b></span>" + '<small class="' + cls(d1) + '">' + chgTxt(d1) + "</small></td>" +
       '<td class="' + cls(c2) + '"><span class="vc">' + badge(k, c2) + "<b>" + sign(c2) + "</b></span>" + '<small class="' + (d2 == null ? "m" : cls(d2)) + '">' + (d2 == null && L.rollover ? "換月" : chgTxt(d2)) + "</small></td></tr>";
   };
   var it = function (k) { return a.items.filter(function (x) { return x.k === k; })[0]; };
+  var pit = function (k) { return pa ? pa.items.filter(function (x) { return x.k === k; })[0] : null; };
+  // 與昨日相比：方向轉強／轉弱／不變
+  var cmp = "";
+  if (pa) {
+    var dv = a.score - pa.score, trend = dv > 0 ? ["轉強", "up"] : dv < 0 ? ["轉弱", "dn"] : ["持平", "eq"];
+    cmp = '<span class="vs">昨日 ' + P.date.slice(5) + ' <span class="tag sm ' + pa.c + '">' + pa.v + '</span> → 今日 <span class="tr ' + trend[1] + '">' + trend[0] + "</span></span>";
+  }
   var sf = streak(days, "futAllChg"), scc = streak(days, "callAllChg"), spp = streak(days, "putAllChg"), st = [];
   if (sf.n >= 2) st.push("期貨連" + sf.n + "日" + (sf.s > 0 ? "增多" : "減多"));
   if (scc.n >= 2) st.push("買權連" + scc.n + "日" + (scc.s < 0 ? "加賣" : "回補"));
   if (spp.n >= 2) st.push("賣權連" + spp.n + "日" + (spp.s < 0 ? "加賣" : "回補"));
-  return '<div class="hd"><b>10特主力方向 ' + L.date.slice(5) + (L.settle ? ' <span class="st">結算</span>' : "") + '</b><span class="tag dir ' + a.c + '">' + a.v + "</span>" +
+  return '<div class="hd"><b>10特主力方向 ' + L.date.slice(5) + (L.settle ? ' <span class="st">結算</span>' : "") + '</b><span class="tag dir ' + a.c + '">' + a.v + "</span>" + cmp +
       (L.close != null ? '<span class="ix">' + (IDX_NAME === "加權指數" ? "加權 " : "台指期 ") + fmt(Math.round(L.close)) + ' <span class="' + cls(L.change) + '">' + chgTxt(L.change == null ? null : Math.round(L.change)) + "</span></span>" : "") + "</div>" +
     '<div class="say">' + say + "</div>" +
-    '<table class="mini"><thead><tr><th></th><th></th><th>全月 / Δ</th><th>近月 / Δ</th></tr></thead><tbody>' +
-      row("期貨", "fut", it("期貨")) + row("買權", "call", it("買權")) + row("賣權", "put", it("賣權")) + "</tbody></table>" +
+    '<table class="mini"><thead><tr><th></th><th style="text-align:left">' + (pa ? "今日" : "") + "</th>" + (pa ? '<th class="y" style="text-align:left">昨日</th>' : "") + '<th>全月 / Δ</th><th>近月 / Δ</th></tr></thead><tbody>' +
+      row("期貨", "fut", it("期貨"), pit("期貨")) + row("買權", "call", it("買權"), pit("買權")) + row("賣權", "put", it("賣權"), pit("賣權")) + "</tbody></table>" +
     '<div class="foot">結構：' + base + (st.length ? "　｜　" + st.join("、") : "") + "</div>";
 }
 
