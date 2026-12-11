@@ -2141,7 +2141,7 @@ html[data-theme="light"] img, html[data-theme="light"] video { filter:invert(1) 
 
         function optInput(id, field, value, step, ph) {
             const v = (value === '' || value === null || value === undefined) ? '' : value;
-            return `<input type="number" step="${step}" value="${v}" placeholder="${ph}" onfocus="this.select()" onkeydown="handleEnterKey(event)" oninput="updateOpt(${id}, '${field}', this.value)" class="w-full min-w-[70px] bg-[#0f131a] border border-slate-700 rounded-lg px-2 py-1.5 font-mono text-white text-xs font-bold focus:outline-none focus:border-blue-500">`;
+            return `<input type="number" step="${step}" value="${v}" placeholder="${ph}" onfocus="this.select()" onkeydown="handleEnterKey(event)" oninput="updateOpt(${id}, '${field}', this.value)" class="w-[84px] bg-[#0f131a] border border-slate-700 rounded-lg px-2 py-1.5 font-mono text-white text-xs font-bold focus:outline-none focus:border-blue-500">`;
         }
 
         function renderOptions() {
@@ -2173,9 +2173,8 @@ html[data-theme="light"] img, html[data-theme="light"] video { filter:invert(1) 
                     <td class="py-1.5 px-1">${optInput(o.id, 'entry', o.entry, 0.1, '成本')}</td>
                     <td class="py-1.5 px-1">${optInput(o.id, 'bid', o.bid, 0.1, '委買價')}</td>
                     <td class="py-1.5 px-1">${optInput(o.id, 'qty', o.qty, 1, '口數')}</td>
-                    <td id="opt-prem-${o.id}" class="py-1.5 px-2 text-right font-mono text-slate-200">--</td>
-                    <td id="opt-pts-${o.id}" class="py-1.5 px-2 text-right font-mono text-slate-400">--</td>
-                    <td id="opt-pnl-${o.id}" class="py-1.5 px-2 text-right font-mono text-slate-400">--</td>
+                    <td id="opt-pts-${o.id}" class="py-1.5 px-3 w-[90px] text-right font-mono text-sm font-bold text-slate-400 bg-slate-900/40">--</td>
+                    <td id="opt-pnl-${o.id}" class="py-1.5 px-3 w-[120px] text-right font-mono text-sm font-bold text-slate-400 bg-slate-900/40">--</td>
                     <td class="py-1.5 px-1 border-l border-amber-900/50">
                         <div class="flex items-center gap-0.5">
                             <button onclick="stepOptTarget(${o.id}, -1)" class="px-1 py-1 bg-slate-800 hover:bg-slate-700 rounded text-[10px] font-bold text-slate-300">-</button>
@@ -2191,7 +2190,7 @@ html[data-theme="light"] img, html[data-theme="light"] video { filter:invert(1) 
                 </tr>`;
             }).join('');
             container.innerHTML = `
-                <table class="w-full text-left border-collapse min-w-[980px]">
+                <table class="w-full text-left border-collapse min-w-[860px] [font-variant-numeric:tabular-nums]" style="font-variant-numeric: tabular-nums;">
                     <thead>
                         <tr class="text-[10px] text-slate-400 font-semibold">
                             <th class="pb-1">類型</th>
@@ -2199,9 +2198,8 @@ html[data-theme="light"] img, html[data-theme="light"] video { filter:invert(1) 
                             <th class="pb-1 px-1">進場價格</th>
                             <th class="pb-1 px-1">委買價格</th>
                             <th class="pb-1 px-1">口數</th>
-                            <th class="pb-1 px-2 text-right">權利金</th>
-                            <th class="pb-1 px-2 text-right">損益(點)</th>
-                            <th class="pb-1 px-2 text-right">盈虧</th>
+                            <th class="pb-1 px-3 text-right text-slate-200 bg-slate-900/40 whitespace-nowrap">損益(點)</th>
+                            <th class="pb-1 px-3 text-right text-slate-200 bg-slate-900/40">盈虧</th>
                             <th class="pb-1 px-1 text-amber-300 border-l border-amber-900/50" title="自己輸入想平倉/停利的價格，重新貼上券商表格不會被覆蓋">試算平倉價</th>
                             <th class="pb-1 px-2 text-right text-amber-300">試算盈虧</th>
                             <th class="pb-1"></th>
@@ -2254,10 +2252,10 @@ html[data-theme="light"] img, html[data-theme="light"] video { filter:invert(1) 
                 setOptText(`opt-prem-${o.id}`, premium !== null ? fmtOpt(premium) : '--');
                 setOptText(`opt-pts-${o.id}`,
                     pts !== null ? `${pts > 0 ? '+' : ''}${fmtOpt(pts)}` : '--',
-                    `py-1.5 px-2 text-right font-mono ${pts !== null ? getPnLColorClass(pts) : 'text-slate-400'}`);
+                    `py-1.5 px-3 w-[90px] text-right font-mono text-sm font-bold bg-slate-900/40 ${pts !== null ? getPnLColorClass(pts) : 'text-slate-400'}`);
                 setOptText(`opt-pnl-${o.id}`,
                     pnl !== null ? `${pnl > 0 ? '+' : ''}${fmtOpt(pnl)}` : '--',
-                    `py-1.5 px-2 text-right font-mono font-bold ${pnl !== null ? getPnLColorClass(pnl) : 'text-slate-400'}`);
+                    `py-1.5 px-3 w-[120px] text-right font-mono text-sm font-bold bg-slate-900/40 ${pnl !== null ? getPnLColorClass(pnl) : 'text-slate-400'}`);
             });
             setOptText('optTotalPremium', fmtOpt(totalPremium));
             setOptText('optTotalProfit', `${totalProfit > 0 ? '+' : ''}${fmtOpt(totalProfit)} TWD`,
