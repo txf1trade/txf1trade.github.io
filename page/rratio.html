@@ -10,6 +10,8 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <!-- SheetJS：讀取 Excel 檔 -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <!-- SortableJS：部位上下拖曳排序（支援手機觸控） -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.2/Sortable.min.js"></script>
     <!-- Google Fonts -->
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Noto+Sans+TC:wght@300;400;500;700;900&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
     <script>
@@ -59,6 +61,10 @@
         button, select, input {
             touch-action: manipulation;
         }
+        .drag-handle { cursor: grab; touch-action: none; }
+        .drag-handle:active { cursor: grabbing; }
+        .drag-ghost { opacity: .35; }
+        .drag-chosen { outline: 1px solid #a855f7; outline-offset: -1px; }
     </style>
 <script>
 // 在 index 外殼裡：深淺模式由外殼統一控制。淺色 = 把這頁原本的深色配色整頁反相（單獨開啟本頁時不受影響）
@@ -1157,7 +1163,7 @@ html[data-theme="light"] img, html[data-theme="light"] video { filter:invert(1) 
         }
 
         function toggleCard(id, e) {
-            if (e && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'BUTTON' || e.target.closest('button'))) return;
+            if (e && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'BUTTON' || e.target.closest('button') || e.target.closest('.drag-handle'))) return;
             state.collapsedCards[id] = !state.collapsedCards[id];
             const bodyEl = document.getElementById(`pos-body-${id}`);
             const iconEl = document.getElementById(`pos-icon-${id}`);
@@ -1245,6 +1251,7 @@ html[data-theme="light"] img, html[data-theme="light"] video { filter:invert(1) 
             state.positions.forEach((pos) => {
                 const row = document.createElement('div');
                 row.className = 'bg-[#0f131a] rounded-xl border border-slate-800 text-xs overflow-hidden shadow-sm';
+                row.dataset.id = pos.id;
                 const isCollapsed = !!state.collapsedCards[pos.id];
                 const isLocked = isPosSynced(pos);
 
@@ -1257,6 +1264,7 @@ html[data-theme="light"] img, html[data-theme="light"] video { filter:invert(1) 
                 const headerHtml = `
                     <div onclick="toggleCard(${pos.id}, event)" class="px-3 py-2 bg-[#181e2a]/80 cursor-pointer select-none flex items-center justify-between border-b border-slate-800">
                         <div class="flex items-center space-x-2">
+                            <span class="drag-handle px-1 -ml-1 text-slate-500 hover:text-slate-200" title="按住拖曳調整順序"><i class="fa-solid fa-grip-vertical"></i></span>
                             <i id="pos-icon-${pos.id}" class="fa-solid fa-chevron-${isCollapsed ? 'right' : 'down'} text-slate-500 text-xs"></i>
                             <span id="pos-label-symbol-${pos.id}" class="font-bold text-slate-200 text-sm">${getSymbolName(pos.symbol)}</span>
                             <span id="pos-label-side-${pos.id}" class="px-2 py-0.5 rounded text-[10px] font-bold ${sideBadgeClass}">
@@ -2034,6 +2042,27 @@ html[data-theme="light"] img, html[data-theme="light"] video { filter:invert(1) 
             calculate();
         }
 
+        // ===== 部位上下拖曳排序 =====
+        function makeSortable(container, stateKey) {
+            if (!container || typeof Sortable === 'undefined') return;
+            if (container._sortable) return;
+            container._sortable = Sortable.create(container, {
+                handle: '.drag-handle',
+                animation: 150,
+                ghostClass: 'drag-ghost',
+                chosenClass: 'drag-chosen',
+                onEnd: () => {
+                    const order = Array.from(container.children).map(el => String(el.dataset.id));
+                    const byId = {};
+                    state[stateKey].forEach(x => { byId[String(x.id)] = x; });
+                    const sorted = order.map(id => byId[id]).filter(Boolean);
+                    state[stateKey].forEach(x => { if (!sorted.includes(x)) sorted.push(x); });
+                    state[stateKey] = sorted;
+                    calculate(); // 重算並存檔
+                }
+            });
+        }
+
         // 一鍵清除所有期貨部位（只刪除，不記平倉損益、不動權益數）
         function clearAllFutures() {
             if (!state.positions.length) { alert('目前沒有期貨部位'); return; }
@@ -2205,8 +2234,9 @@ html[data-theme="light"] img, html[data-theme="light"] video { filter:invert(1) 
                 }[code];
                 const opt = (v, t) => `<option value="${v}" ${code === v ? 'selected' : ''} class="bg-[#181e2a] text-white">${t}</option>`;
                 return `
-                <tr class="border-t border-slate-800/60">
-                    <td class="py-1.5 pr-1.5">
+                <tr class="border-t border-slate-800/60" data-id="${o.id}">
+                    <td class="py-1.5 pr-1.5 whitespace-nowrap">
+                        <span class="drag-handle inline-block px-1 mr-0.5 text-slate-500 hover:text-slate-200 align-middle" title="按住拖曳調整順序"><i class="fa-solid fa-grip-vertical"></i></span>
                         <select onchange="setOptType(${o.id}, this.value)" class="${typeCls} rounded font-bold text-[11px] px-1.5 py-1.5 focus:outline-none">
                             ${opt('BC', 'BC 買權')}${opt('BP', 'BP 賣權')}${opt('SC', 'SC 賣出買權')}${opt('SP', 'SP 賣出賣權')}
                         </select>
@@ -2248,7 +2278,7 @@ html[data-theme="light"] img, html[data-theme="light"] video { filter:invert(1) 
                             <th class="pb-1"></th>
                         </tr>
                     </thead>
-                    <tbody>${rows}</tbody>
+                    <tbody id="optTbody">${rows}</tbody>
                     <tfoot>
                         <tr class="border-t-2 border-slate-600">
                             <td colspan="4" class="pt-2 pb-1 pr-2 text-right text-[11px] font-bold text-slate-300">合計</td>
@@ -2261,6 +2291,7 @@ html[data-theme="light"] img, html[data-theme="light"] video { filter:invert(1) 
                         </tr>
                     </tfoot>
                 </table>`;
+            makeSortable(document.getElementById('optTbody'), 'optionLegs');
             calcOptions();
         }
 
@@ -2575,6 +2606,7 @@ html[data-theme="light"] img, html[data-theme="light"] video { filter:invert(1) 
             renderCashFlow();
             calculate();
             updateLayoutMode();
+            makeSortable(positionsContainer, 'positions');
             if (state.autoSyncMarketPrice) {
                 fetchLiveMarketPrice();
                 startPolling();
