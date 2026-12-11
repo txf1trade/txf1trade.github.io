@@ -86,6 +86,10 @@
   .tag.dimabn { opacity:.8; }
   .nx { display:inline-block; padding:1px 8px; border-radius:9px; font-size:12px; font-weight:600; background:var(--chip); color:var(--chip-fg); }
   .nx.ok { background:rgba(111,147,187,.18); color:var(--accent); }
+  .nx.pred { border:1px dashed currentColor; background:transparent; }
+  .nx.pred.pu { color:var(--up); } .nx.pred.pd { color:var(--down); }
+  .nx.weak { opacity:.55; }
+  .pdl { margin-top:4px; font-weight:700; }
   .nx.ng { background:var(--chip); color:var(--muted); text-decoration:line-through; }
   .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:8px; margin-top:10px; }
   .sb { background:var(--grid); border-radius:8px; padding:7px 10px; }
@@ -157,13 +161,14 @@
     <div class="m">法人合計 = 小型臺指 自營商＋投信＋外資「多空交易口數淨額」。散戶 = 法人合計 × −1（法人作多 → 散戶做空；法人作空 → 散戶做多）。散戶常被視為反向指標。</div>
     <div class="it"><b>散戶的正常反應</b>
       <div class="m">台指期下跌：原本留空的散戶做多出場、原本留多的散戶加碼攤平 → 散戶「做多」是正常。<br>台指期上漲：原本作多的散戶做空出場、原本留空的散戶加碼攤平 → 散戶「做空」是正常。</div></div>
-    <div class="it"><span class="tag rt-long abn">⚠ 異常追漲做多</span> 台指期上漲，散戶卻做多
+    <div class="it"><span class="tag rt-long abn">⚠ 追漲</span> 台指期上漲，散戶卻做多
       <div class="m">不對勁：散戶異常追漲。若遇壓力過不去要注意。表格整列淡紅底＋左側紅條，圖上該日整欄紅色底、副圖標 ⚠。</div></div>
-    <div class="it"><span class="tag rt-short abn">⚠ 異常追跌做空</span> 台指期下跌，散戶卻做空
+    <div class="it"><span class="tag rt-short abn">⚠ 追跌</span> 台指期下跌，散戶卻做空
       <div class="m">不對勁：散戶異常追跌。表格整列淡綠底＋左側綠條，圖上該日整欄綠色底、副圖標 ⚠。</div></div>
     <div class="it"><b>怎麼看最有參考價值</b>
       <div class="m">① <b>★ 強訊號</b>：異常且「散戶口數 ≥ 區間平均」或「漲跌幅 ≥ 區間平均」，代表散戶追得重或行情走得大，最值得注意。<br>
       ② <b>隔日驗證</b>：異常追漲隔天跌、異常追跌隔天漲 = ✓ 反轉；摘要會統計命中率，並跟正常日對照。<br>
+      ②-1 <b>預判</b>：最新一天若是異常、隔日還沒出來，先顯示「預判 隔日偏跌／偏漲」，後面的 % 是區間內同類訊號的隔日命中率（★ 用強訊號命中率）。隔日資料出來後自動改成 ✓／✗。<br>
       ③ <b>結算日</b>的異常參考性較低（換倉會扭曲部位），標籤變淡、不列入 ★。<br>
       ④ 盤整時異常會每天換邊（追漲、追跌交替），這時只看「隔日」短線意義；趨勢中的 ★ 強訊號較有轉折意義。</div></div>
     <div class="it"><span class="tag rt-na">做空（正常）</span> 台指期上漲　<span class="tag rt-na">做多（正常）</span> 台指期下跌
@@ -197,9 +202,9 @@ function chgTxt(v) { return v === null || v === undefined ? "-" : (v > 0 ? "▲"
 // s = 散戶行為；m = 異常方向（"top" 異常追漲 / "bot" 異常追跌 / "" 正常）
 function sig(r) {
   if (r.retail === null || r.change === null || !r.retail || !r.change) return null;
-  if (r.change > 0 && r.retail > 0) return { s: "⚠ 異常追漲做多", c: "rt-long abn", m: "top",
+  if (r.change > 0 && r.retail > 0) return { s: "⚠ 追漲", c: "rt-long abn", m: "top",
     t: "異常：台指期上漲，散戶卻追漲做多（正常應是多單做空出場、空單加碼攤平）。若遇壓力過不去要注意" };
-  if (r.change < 0 && r.retail < 0) return { s: "⚠ 異常追跌做空", c: "rt-short abn", m: "bot",
+  if (r.change < 0 && r.retail < 0) return { s: "⚠ 追跌", c: "rt-short abn", m: "bot",
     t: "異常：台指期下跌，散戶卻追跌做空（正常應是空單做多出場、多單加碼攤平）。若跌到支撐守住要注意" };
   return r.change > 0
     ? { s: "做空（正常）", c: "rt-na", m: "", t: "正常：台指期上漲，原多單做空出場、原空單加碼攤平" }
@@ -240,7 +245,27 @@ function grade(days) {
       r._rev = sg.m === "top" ? nx.change < 0 : nx.change > 0;
     }
   });
+  // 區間命中率（給預判用）
+  var all = { n: 0, h: 0 }, st = { n: 0, h: 0 };
+  days.forEach(function (r) {
+    if (r._sg && r._sg.m && r._rev !== null) { all.n++; if (r._rev) all.h++; if (r._strong) { st.n++; if (r._rev) st.h++; } }
+  });
+  GSTAT = { all: all, st: st };
   return { ar: ar, ac: ac };
+}
+var GSTAT = { all: { n: 0, h: 0 }, st: { n: 0, h: 0 } };
+// 預判：還沒有隔日資料的異常訊號 → 異常追漲預判隔日偏跌、異常追跌預判隔日偏漲
+function predOf(r) {
+  var sg = r._sg;
+  if (!sg || !sg.m || r._rev !== null) return null;
+  var o = r._strong && GSTAT.st.n ? GSTAT.st : GSTAT.all;
+  var rate = o.n ? Math.round(o.h / o.n * 100) : null;
+  return {
+    dir: sg.m === "top" ? -1 : 1,
+    txt: sg.m === "top" ? "預判 隔日偏跌 ▼" : "預判 隔日偏漲 ▲",
+    rate: rate,
+    basis: o.n ? (r._strong && GSTAT.st.n ? "★ 強訊號" : "異常訊號") + "近期命中 " + o.h + "/" + o.n : "區間內尚無已驗證的異常訊號"
+  };
 }
 // 圖表／表格要不要標示這一天的異常（「只標示★強訊號」開啟時，只標強訊號）
 function marked(r) {
@@ -252,7 +277,11 @@ function marked(r) {
 function nextCell(r, isLast) {
   var sg = r._sg;
   if (!sg || !sg.m) return '<td class="c dim"></td>';
-  if (r._rev === null) return '<td class="c dim" title="隔日資料尚未出來">' + (isLast ? "待驗證" : "-") + "</td>";
+  if (r._rev === null) {
+    var pd = predOf(r);
+    if (pd && isLast) return '<td class="c" title="隔日資料尚未出來。' + pd.basis + (r._weak ? "；結算日參考性較低" : "") + '"><span class="nx pred ' + (pd.dir > 0 ? "pu" : "pd") + (r._weak ? " weak" : "") + '">' + pd.txt + (pd.rate !== null ? " " + pd.rate + "%" : "") + "</span></td>";
+    return '<td class="c dim" title="隔日資料尚未出來">' + (isLast ? "待驗證" : "-") + "</td>";
+  }
   return '<td class="c" title="隔日台指期 ' + chgTxt(r._next) + '"><span class="nx ' + (r._rev ? "ok" : "ng") + '">' +
     (r._rev ? "✓ 反轉 " : "✗ 延續 ") + chgTxt(r._next) + "</span></td>";
 }
@@ -288,8 +317,11 @@ function render(days) {
   var html = "<b>最新 " + L.date + "</b>　台指期 <span class=\"" + cls(L.change) + "\">" + chgTxt(L.change) + "</span>" +
     "，法人 <span class=\"" + cls(L.instNet) + "\">" + sign(L.instNet) + "</span>、散戶 <span class=\"" + cls(L.retail) + "\">" + (L.retail === null ? "尚未公布" : sign(L.retail) + " 口（" + (L.retail > 0 ? "做多" : L.retail < 0 ? "做空" : "持平") + "）") + "</span>" +
     (ls ? '　散戶行為 <span class="tag ' + ls.c + (L._weak ? " weak" : "") + '">' + ls.s + (L._strong ? " ★" : "") + "</span>" : "");
-  if (ls && ls.m) html += '<div class="alert ' + (ls.m === "top" ? "up" : "dn") + '">' + ls.t +
-    (ls.m === "top" ? "；歷史上隔日偏向回跌" : "；歷史上隔日偏向反彈") + (L._weak ? "（結算日，參考性較低）" : "") + "</div>";
+  if (ls && ls.m) {
+    var pd = predOf(L);
+    html += '<div class="alert ' + (ls.m === "top" ? "up" : "dn") + '">' + ls.t + (L._weak ? "（結算日，參考性較低）" : "") +
+      (pd ? '<div class="pdl">🔮 ' + pd.txt + (pd.rate !== null ? "　（" + pd.basis + "，" + pd.rate + "%）" : "　（" + pd.basis + "）") + "</div>" : "") + "</div>";
+  }
   else if (ls) html += '<div class="m">' + ls.t + "</div>";
 
   // 命中率：異常訊號隔日反轉比例（全部／★強訊號）＋ 正常日對照
@@ -316,7 +348,7 @@ function render(days) {
     html += '<div class="keys"><b>近期 ★ 重點訊號</b>' + keys.map(function (r) {
       return '<div class="ky"><span class="d">' + r.date.slice(5) + '</span><span class="tag ' + r._sg.c + '">' + r._sg.s + " ★</span>" +
         '<span class="m">台指期 ' + chgTxt(r.change) + "、散戶 " + sign(r.retail) + " 口</span>" +
-        (r._rev === null ? '<span class="nx">待驗證</span>' : '<span class="nx ' + (r._rev ? "ok" : "ng") + '">隔日 ' + chgTxt(r._next) + (r._rev ? " ✓" : " ✗") + "</span>") + "</div>";
+        (r._rev === null ? (function () { var pd = predOf(r); return pd ? '<span class="nx pred ' + (pd.dir > 0 ? "pu" : "pd") + '">' + pd.txt + (pd.rate !== null ? " " + pd.rate + "%" : "") + "</span>" : '<span class="nx">待驗證</span>'; })() : '<span class="nx ' + (r._rev ? "ok" : "ng") + '">隔日 ' + chgTxt(r._next) + (r._rev ? " ✓" : " ✗") + "</span>") + "</div>";
     }).join("") + "</div>";
   }
   html += '<div class="m" style="margin-top:4px">區間平均：散戶 ' + fmt(Math.round(avg.ar)) + " 口、漲跌 " + fmt(Math.round(avg.ac)) + " 點（★ 門檻）。樣本少時命中率僅供參考。</div>";
@@ -440,7 +472,7 @@ function drawChart(days) {
     T(4).textContent = "漲跌 " + chgTxt(r.change);
     T(5).textContent = "5EMA " + (E5[i] === null ? "-" : fmt(Math.round(E5[i]))) + "　10EMA " + (E10[i] === null ? "-" : fmt(Math.round(E10[i])));
     T(6).textContent = "法人 " + sign(r.instNet) + "　散戶 " + sign(r.retail);
-    T(7).textContent = sg ? "散戶 " + sg.s + (r._strong ? " ★" : "") + (r._rev === true ? "　隔日✓" : r._rev === false ? "　隔日✗" : "") : "";
+    T(7).textContent = sg ? "散戶 " + sg.s + (r._strong ? " ★" : "") + (r._rev === true ? "　隔日✓" : r._rev === false ? "　隔日✗" : (predOf(r) ? "　" + predOf(r).txt : "")) : "";
     emaTxt(i);
     var tx = cx + 12; if (tx + TW > W - 2) tx = cx - TW - 12; if (tx < 2) tx = 2;
     tip.setAttribute("transform", "translate(" + tx + "," + (kTop + 2) + ")");
@@ -471,8 +503,8 @@ function query() {
 function downloadCsv() {
   if (!last) return;
   var v = function (x) { return x === null || x === undefined ? "" : x; };
-  var lines = ["日期,開盤價,最高價,最低價,收盤價,5EMA,10EMA,漲跌,自營商,投信,外資,法人合計,散戶(×-1),散戶行為,強訊號,隔日漲跌,隔日反轉"];
-  last.forEach(function (r) { var sg = sig(r); lines.push([r.date, v(r.open), v(r.high), v(r.low), v(r.close), v(r.ema5), v(r.ema10), v(r.change), v(r.dealer), v(r.trust), v(r.foreign), v(r.instNet), v(r.retail), sg ? sg.s.replace("⚠ ", "") : "", r._strong ? "★" : "", v(r._next), r._rev === null || r._rev === undefined ? "" : (r._rev ? "Y" : "N")].join(",")); });
+  var lines = ["日期,開盤價,最高價,最低價,收盤價,5EMA,10EMA,漲跌,自營商,投信,外資,法人合計,散戶(×-1),散戶行為,強訊號,隔日漲跌,隔日反轉,預判"];
+  last.forEach(function (r) { var sg = sig(r); lines.push([r.date, v(r.open), v(r.high), v(r.low), v(r.close), v(r.ema5), v(r.ema10), v(r.change), v(r.dealer), v(r.trust), v(r.foreign), v(r.instNet), v(r.retail), sg ? sg.s.replace("⚠ ", "") : "", r._strong ? "★" : "", v(r._next), r._rev === null || r._rev === undefined ? "" : (r._rev ? "Y" : "N"), predOf(r) ? predOf(r).txt.replace(/ [▲▼]/, "") : ""].join(",")); });
   var a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob(["﻿" + lines.join("\n")], { type: "text/csv;charset=utf-8" }));
   a.download = "MTX_retail_" + last[0].date.replace(/\//g, "") + "_" + last[last.length - 1].date.replace(/\//g, "") + ".csv";
