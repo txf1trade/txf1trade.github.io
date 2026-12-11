@@ -184,6 +184,9 @@ html[data-theme="light"] img, html[data-theme="light"] video { filter:invert(1) 
                         <span id="sumOptPnL" class="font-bold text-slate-400">0</span>
                         <span class="text-slate-400">(<span id="sumOptQty">0</span> 口：BC <span id="sumBcQty">0</span> / BP <span id="sumBpQty">0</span> / SC <span id="sumScQty">0</span> / SP <span id="sumSpQty">0</span>)</span>
                     </div>
+                    <button onclick="clearAllPositions()" class="ml-auto px-2 py-0.5 text-[10px] font-sans font-semibold rounded bg-slate-800 hover:bg-rose-900 text-slate-300 hover:text-rose-200 border border-slate-700 hover:border-rose-700 flex items-center gap-1" title="一次刪除全部期貨＋選擇權部位（不計入平倉損益）">
+                        <i class="fa-solid fa-trash-can text-rose-400"></i> 全部清除
+                    </button>
                 </div>
             </div>
         </header>
@@ -313,6 +316,9 @@ html[data-theme="light"] img, html[data-theme="light"] video { filter:invert(1) 
                                     <span id="totalPositionsPnLHeader" class="font-mono font-bold text-xs sm:text-sm">0 TWD</span>
                                 </div>
 
+                                <button onclick="clearAllFutures()" class="px-3 py-1.5 text-xs font-semibold bg-slate-800 hover:bg-rose-900 text-slate-300 hover:text-rose-200 border border-slate-700 hover:border-rose-700 rounded-lg flex items-center gap-1 transition" title="一次刪除所有期貨部位（不計入平倉損益）">
+                                    <i class="fa-solid fa-trash-can text-rose-400"></i> 一鍵清除
+                                </button>
                                 <button id="addPosBtn" onclick="addPositionRow()" class="px-3 py-1.5 text-xs font-semibold bg-blue-600 hover:bg-blue-500 text-white rounded-lg flex items-center gap-1 shadow transition disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-blue-600">
                                     <i class="fa-solid fa-plus"></i> 新增
                                 </button>
@@ -349,6 +355,9 @@ html[data-theme="light"] img, html[data-theme="light"] video { filter:invert(1) 
                             <span class="text-[10px] text-amber-400 block leading-none">試算盈虧合計</span>
                             <span id="optTotalTarget" class="font-mono font-bold text-xs sm:text-sm text-slate-500">--</span>
                         </div>
+                        <button onclick="clearAllOptions()" class="px-3 py-1.5 text-xs font-semibold bg-slate-800 hover:bg-rose-900 text-slate-300 hover:text-rose-200 border border-slate-700 hover:border-rose-700 rounded-lg flex items-center gap-1 transition" title="一次刪除所有選擇權部位（不計入平倉損益）">
+                            <i class="fa-solid fa-trash-can text-rose-400"></i> 一鍵清除
+                        </button>
                         <button onclick="addOption('BC')" class="px-3 py-1.5 text-xs font-semibold bg-red-600 hover:bg-red-500 text-white rounded-lg flex items-center gap-1 shadow transition">
                             <i class="fa-solid fa-plus"></i> 買權 BC
                         </button>
@@ -2023,6 +2032,40 @@ html[data-theme="light"] img, html[data-theme="light"] video { filter:invert(1) 
             });
             renderOptions();
             calculate();
+        }
+
+        // 一鍵清除所有期貨部位（只刪除，不記平倉損益、不動權益數）
+        function clearAllFutures() {
+            if (!state.positions.length) { alert('目前沒有期貨部位'); return; }
+            if (!confirm(`確定清除全部 ${state.positions.length} 筆期貨部位？\n\n只會刪除部位，不會記入平倉損益，也不會改動權益數。`)) return;
+            state.positions = [];
+            state.collapsedCards = {};
+            renderPositions();
+            calculate();
+        }
+
+        // 期貨＋選擇權全部清除
+        function clearAllPositions() {
+            const nf = state.positions.length, no = state.optionLegs.length;
+            if (!nf && !no) { alert('目前沒有任何部位'); return; }
+            if (!confirm(`確定清除全部部位？\n期貨 ${nf} 筆、選擇權 ${no} 筆\n\n只會刪除部位，不會記入平倉損益，也不會改動權益數。`)) return;
+            state.positions = [];
+            state.collapsedCards = {};
+            state.optionLegs = [];
+            renderPositions();
+            renderOptions();
+            calculate();
+            showOptImportMsg('🗑️ 已清除全部部位', 'ok');
+        }
+
+        // 一鍵清除所有選擇權部位（只刪除，不記平倉損益、不動權益數）
+        function clearAllOptions() {
+            if (!state.optionLegs.length) { showOptImportMsg('目前沒有選擇權部位'); return; }
+            if (!confirm(`確定清除全部 ${state.optionLegs.length} 筆選擇權部位？\n\n只會刪除部位，不會記入平倉損益，也不會改動權益數。`)) return;
+            state.optionLegs = [];
+            renderOptions();
+            calculate();
+            showOptImportMsg('🗑️ 已清除全部選擇權部位', 'ok');
         }
 
         function deleteOption(id) {
