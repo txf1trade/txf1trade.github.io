@@ -82,7 +82,19 @@
   .alert { margin-top:6px; padding:6px 10px; border-radius:8px; font-size:13px; font-weight:600; }
   .alert.up { background:var(--up-soft); color:var(--up); box-shadow:inset 3px 0 0 var(--up); }
   .alert.dn { background:var(--down-soft); color:var(--down); box-shadow:inset 3px 0 0 var(--down); }
-  .cnt { margin-left:8px; font-size:12px; color:var(--muted); font-weight:500; }
+  .tag.weak { opacity:.55; }
+  .tag.dimabn { opacity:.8; }
+  .nx { display:inline-block; padding:1px 8px; border-radius:9px; font-size:12px; font-weight:600; background:var(--chip); color:var(--chip-fg); }
+  .nx.ok { background:rgba(111,147,187,.18); color:var(--accent); }
+  .nx.ng { background:var(--chip); color:var(--muted); text-decoration:line-through; }
+  .stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:8px; margin-top:10px; }
+  .sb { background:var(--grid); border-radius:8px; padding:7px 10px; }
+  .sb .k { font-size:11px; color:var(--muted); }
+  .sb .v { font-size:15px; font-weight:700; margin-top:2px; font-variant-numeric:tabular-nums; }
+  .sb .v.muted { color:var(--muted); }
+  .keys { margin-top:10px; }
+  .keys .ky { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:5px 0; border-top:1px dashed var(--line); font-size:13px; }
+  .keys .ky .d { font-weight:700; min-width:42px; }
   .chart { margin-top:10px; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:8px 12px; }
   .chart h2 { font-size:12px; margin:0 0 4px; font-weight:600; color:var(--fg); }
   .chart svg { width:100%; height:auto; display:block; touch-action:pan-y; -webkit-user-select:none; user-select:none; }
@@ -119,6 +131,7 @@
     <button class="ghost icon" id="menu" title="設定" aria-label="設定">☰</button>
     <div id="panel" hidden>
       <label class="chk"><input type="checkbox" id="showK"> 表格顯示K線資訊</label>
+      <label class="chk"><input type="checkbox" id="onlyStrong"> 只標示 ★ 強訊號（其餘異常改灰色）</label>
       <label class="chk"><input type="checkbox" class="vis" data-k="e5"> 顯示 5EMA</label>
       <label class="chk"><input type="checkbox" class="vis" data-k="e10"> 顯示 10EMA</label>
       <label class="chk"><input type="checkbox" class="vis" data-k="up"> 顯示 異常追漲 色帶</label>
@@ -148,6 +161,11 @@
       <div class="m">不對勁：散戶異常追漲。若遇壓力過不去要注意。表格整列淡紅底＋左側紅條，圖上該日整欄紅色底、副圖標 ⚠。</div></div>
     <div class="it"><span class="tag rt-short abn">⚠ 異常追跌做空</span> 台指期下跌，散戶卻做空
       <div class="m">不對勁：散戶異常追跌。表格整列淡綠底＋左側綠條，圖上該日整欄綠色底、副圖標 ⚠。</div></div>
+    <div class="it"><b>怎麼看最有參考價值</b>
+      <div class="m">① <b>★ 強訊號</b>：異常且「散戶口數 ≥ 區間平均」或「漲跌幅 ≥ 區間平均」，代表散戶追得重或行情走得大，最值得注意。<br>
+      ② <b>隔日驗證</b>：異常追漲隔天跌、異常追跌隔天漲 = ✓ 反轉；摘要會統計命中率，並跟正常日對照。<br>
+      ③ <b>結算日</b>的異常參考性較低（換倉會扭曲部位），標籤變淡、不列入 ★。<br>
+      ④ 盤整時異常會每天換邊（追漲、追跌交替），這時只看「隔日」短線意義；趨勢中的 ★ 強訊號較有轉折意義。</div></div>
     <div class="it"><span class="tag rt-na">做空（正常）</span> 台指期上漲　<span class="tag rt-na">做多（正常）</span> 台指期下跌
       <div class="m">散戶正常反應，不另外標示。</div></div>
     <div class="m" style="margin-top:6px">以上僅供參考，非投資建議。期交所約 15:00 後公布當日三大法人資料，之前查詢當日會顯示「-」。</div>
@@ -162,6 +180,8 @@ var $ = function (id) { return document.getElementById(id); };
 var last = null, CW = 0;
 // 圖表標題上各項目的顯示狀態（點標題切換，記在瀏覽器）
 var VIS = { e5: true, e10: true, up: true, dn: true };
+var ONLY_STRONG = false;
+try { ONLY_STRONG = localStorage.getItem("retail_onlyStrong") === "1"; } catch (e) {}
 try { var v0 = JSON.parse(localStorage.getItem("retail_vis") || "{}"); for (var k0 in VIS) if (typeof v0[k0] === "boolean") VIS[k0] = v0[k0]; } catch (e) {}
 function pad(n) { return (n < 10 ? "0" : "") + n; }
 function todayStr() { var d = new Date(); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
@@ -199,36 +219,108 @@ function ema(days, n) {
   return days.map(function (r) { if (r.close === null) return e; e = e === null ? r.close : r.close * k + e * (1 - k); return Math.round(e * 100) / 100; });
 }
 
+// 幫每一天加上：強度★、結算日降權、隔日驗證
+// ★ 強訊號：異常且（散戶口數 ≥ 區間平均 或 漲跌幅 ≥ 區間平均），且不是結算日
+// 隔日驗證：異常追漲 → 隔日跌 = ✓；異常追跌 → 隔日漲 = ✓
+function grade(days) {
+  var sr = 0, sc = 0, nr = 0, nc = 0;
+  days.forEach(function (r) {
+    if (r.retail !== null) { sr += Math.abs(r.retail); nr++; }
+    if (r.change !== null) { sc += Math.abs(r.change); nc++; }
+  });
+  var ar = nr ? sr / nr : 0, ac = nc ? sc / nc : 0;
+  days.forEach(function (r, i) {
+    var sg = sig(r), nx = days[i + 1];
+    r._sg = sg; r._strong = false; r._weak = false; r._next = null; r._rev = null;
+    if (!sg || !sg.m) return;
+    r._weak = !!r.settle;
+    r._strong = !r._weak && (Math.abs(r.retail) >= ar || Math.abs(r.change) >= ac);
+    if (nx && nx.change !== null && nx.change !== 0) {
+      r._next = nx.change;
+      r._rev = sg.m === "top" ? nx.change < 0 : nx.change > 0;
+    }
+  });
+  return { ar: ar, ac: ac };
+}
+// 圖表／表格要不要標示這一天的異常（「只標示★強訊號」開啟時，只標強訊號）
+function marked(r) {
+  var sg = r._sg || sig(r);
+  if (!sg || !sg.m) return "";
+  if (ONLY_STRONG && !r._strong) return "";
+  return sg.m;
+}
+function nextCell(r, isLast) {
+  var sg = r._sg;
+  if (!sg || !sg.m) return '<td class="c dim"></td>';
+  if (r._rev === null) return '<td class="c dim" title="隔日資料尚未出來">' + (isLast ? "待驗證" : "-") + "</td>";
+  return '<td class="c" title="隔日台指期 ' + chgTxt(r._next) + '"><span class="nx ' + (r._rev ? "ok" : "ng") + '">' +
+    (r._rev ? "✓ 反轉 " : "✗ 延續 ") + chgTxt(r._next) + "</span></td>";
+}
+
 function render(days) {
   last = days;
+  var avg = grade(days);
   var showK = $("showK").checked;
-  var h = "<table><thead><tr><th>日期</th>" + (showK ? "<th>開盤價</th><th>最高價</th><th>最低價</th><th>收盤價</th>" : "") + "<th>漲跌</th><th>法人合計</th><th>散戶</th><th>散戶籌碼</th></tr></thead><tbody>";
+  var h = "<table><thead><tr><th>日期</th>" + (showK ? "<th>開盤價</th><th>最高價</th><th>最低價</th><th>收盤價</th>" : "") +
+    '<th>漲跌</th><th>法人合計</th><th>散戶</th><th>散戶籌碼</th><th title="異常訊號隔天台指期是否反轉">隔日驗證</th></tr></thead><tbody>';
   days.forEach(function (r, i) {
-    var sg = sig(r);
+    var sg = r._sg, mk = marked(r);
     var tip = "自營商 " + sign(r.dealer) + "、投信 " + sign(r.trust) + "、外資 " + sign(r.foreign);
-    h += '<tr class="' + (i === days.length - 1 ? "latest" : "") + (r.settle ? " settle" : "") + (sg && sg.m === "top" ? " abn-up" : sg && sg.m === "bot" ? " abn-dn" : "") + '"><td class="d">' + r.date.slice(5) + (r.settle ? '<span class="st" title="' + r.expiry + ' 合約結算">結算</span>' : "") + "</td>" +
+    var tagCls = sg ? (sg.m && !mk ? "rt-na dimabn" : sg.c) + (r._weak ? " weak" : "") : "";
+    var tagTip = sg ? sg.t + (r._strong ? "。★ 強訊號：散戶口數或漲跌幅高於區間平均" : "") + (r._weak ? "。結算日換倉影響部位，參考性較低" : "") : "";
+    h += '<tr class="' + (i === days.length - 1 ? "latest" : "") + (r.settle ? " settle" : "") + (mk === "top" ? " abn-up" : mk === "bot" ? " abn-dn" : "") + '"><td class="d">' + r.date.slice(5) + (r.settle ? '<span class="st" title="' + r.expiry + ' 合約結算">結算</span>' : "") + "</td>" +
       (showK ? "<td>" + fmt(r.open) + "</td><td>" + fmt(r.high) + "</td><td>" + fmt(r.low) + "</td>" +
       '<td class="cl">' + fmt(r.close) + "</td>" : "") +
       '<td class="' + cls(r.change) + '">' + chgTxt(r.change) + "</td>" +
       '<td class="' + cls(r.instNet) + '" title="' + tip + '">' + sign(r.instNet) + "</td>" +
       (r.retail === null ? '<td class="c dim">-</td>' :
         '<td class="c"><span class="pn ' + (r.retail > 0 ? "pos" : r.retail < 0 ? "neg" : "") + '">' + (r.retail > 0 ? "多" : r.retail < 0 ? "空" : "0") + "</span> " + sign(r.retail) + "</td>") +
-      (sg ? '<td class="c" title="' + sg.t + '"><span class="tag ' + sg.c + '">' + sg.s + "</span></td>" : '<td class="c dim">-</td>') + "</tr>";
+      (sg ? '<td class="c" title="' + tagTip + '"><span class="tag ' + tagCls + '">' + sg.s + (r._strong ? " ★" : "") + "</span></td>" : '<td class="c dim">-</td>') +
+      nextCell(r, i === days.length - 1) + "</tr>";
   });
   $("out").innerHTML = h + "</tbody></table>";
   $("out").hidden = false;
   $("chartw").hidden = false;
   drawChart(days);
-  var L = days[days.length - 1], ls = sig(L);
-  $("sum").innerHTML = "<b>最新 " + L.date + "</b>　台指期 <span class=\"" + cls(L.change) + "\">" + chgTxt(L.change) + "</span>" +
+
+  // ---- 摘要 ----
+  var L = days[days.length - 1], ls = L._sg;
+  var html = "<b>最新 " + L.date + "</b>　台指期 <span class=\"" + cls(L.change) + "\">" + chgTxt(L.change) + "</span>" +
     "，法人 <span class=\"" + cls(L.instNet) + "\">" + sign(L.instNet) + "</span>、散戶 <span class=\"" + cls(L.retail) + "\">" + (L.retail === null ? "尚未公布" : sign(L.retail) + " 口（" + (L.retail > 0 ? "做多" : L.retail < 0 ? "做空" : "持平") + "）") + "</span>" +
-    (ls ? '　散戶行為 <span class="tag ' + ls.c + '">' + ls.s + "</span>" : "") +
-    (ls && ls.m ? '<div class="alert ' + (ls.m === "top" ? "up" : "dn") + '">' + ls.t + "</div>" : ls ? '<div class="m">' + ls.t + "</div>" : "");
-  // 區間內異常次數
-  var nUp = 0, nDn = 0;
-  days.forEach(function (r) { var g = sig(r); if (g && g.m === "top") nUp++; if (g && g.m === "bot") nDn++; });
-  $("sum").innerHTML += '<div class="m" style="margin-top:6px">近 ' + days.length + " 日異常：" +
-    '<span class="up">異常追漲 ' + nUp + " 次</span>、" + '<span class="down">異常追跌 ' + nDn + " 次</span></div>";
+    (ls ? '　散戶行為 <span class="tag ' + ls.c + (L._weak ? " weak" : "") + '">' + ls.s + (L._strong ? " ★" : "") + "</span>" : "");
+  if (ls && ls.m) html += '<div class="alert ' + (ls.m === "top" ? "up" : "dn") + '">' + ls.t +
+    (ls.m === "top" ? "；歷史上隔日偏向回跌" : "；歷史上隔日偏向反彈") + (L._weak ? "（結算日，參考性較低）" : "") + "</div>";
+  else if (ls) html += '<div class="m">' + ls.t + "</div>";
+
+  // 命中率：異常訊號隔日反轉比例（全部／★強訊號）＋ 正常日對照
+  var all = { n: 0, h: 0 }, st = { n: 0, h: 0 }, nor = { n: 0, h: 0 }, nUp = 0, nDn = 0;
+  days.forEach(function (r, i) {
+    var sg = r._sg;
+    if (sg && sg.m === "top") nUp++;
+    if (sg && sg.m === "bot") nDn++;
+    if (sg && sg.m && r._rev !== null) { all.n++; if (r._rev) all.h++; if (r._strong) { st.n++; if (r._rev) st.h++; } }
+    if (sg && !sg.m && days[i + 1] && days[i + 1].change) {
+      nor.n++; if ((r.change > 0 && days[i + 1].change < 0) || (r.change < 0 && days[i + 1].change > 0)) nor.h++;
+    }
+  });
+  var pct = function (o) { return o.n ? o.h + "/" + o.n + "（" + Math.round(o.h / o.n * 100) + "%）" : "—"; };
+  html += '<div class="stats">' +
+    '<div class="sb"><div class="k">異常訊號 隔日反轉</div><div class="v">' + pct(all) + "</div></div>" +
+    '<div class="sb"><div class="k">★ 強訊號 隔日反轉</div><div class="v">' + pct(st) + "</div></div>" +
+    '<div class="sb"><div class="k">正常日 隔日反轉（對照）</div><div class="v muted">' + pct(nor) + "</div></div>" +
+    '<div class="sb"><div class="k">異常次數</div><div class="v"><span class="up">追漲 ' + nUp + '</span>　<span class="down">追跌 ' + nDn + "</span></div></div></div>";
+
+  // 近期重點訊號：最近 3 個 ★ 強訊號
+  var keys = days.filter(function (r) { return r._strong; }).slice(-3).reverse();
+  if (keys.length) {
+    html += '<div class="keys"><b>近期 ★ 重點訊號</b>' + keys.map(function (r) {
+      return '<div class="ky"><span class="d">' + r.date.slice(5) + '</span><span class="tag ' + r._sg.c + '">' + r._sg.s + " ★</span>" +
+        '<span class="m">台指期 ' + chgTxt(r.change) + "、散戶 " + sign(r.retail) + " 口</span>" +
+        (r._rev === null ? '<span class="nx">待驗證</span>' : '<span class="nx ' + (r._rev ? "ok" : "ng") + '">隔日 ' + chgTxt(r._next) + (r._rev ? " ✓" : " ✗") + "</span>") + "</div>";
+    }).join("") + "</div>";
+  }
+  html += '<div class="m" style="margin-top:4px">區間平均：散戶 ' + fmt(Math.round(avg.ar)) + " 口、漲跌 " + fmt(Math.round(avg.ac)) + " 點（★ 門檻）。樣本少時命中率僅供參考。</div>";
+  $("sum").innerHTML = html;
   $("msg").className = "";
   $("msg").textContent = days[0].date + " ～ " + L.date + "，共 " + days.length + " 個交易日";
 }
@@ -269,12 +361,12 @@ function drawChart(days) {
     v = smin + (smax - smin) * t / 2;
     s += '<line x1="' + pl + '" x2="' + (W - pr) + '" y1="' + sy(v) + '" y2="' + sy(v) + '" stroke="var(--grid)"/><text x="' + (pl - 6) + '" y="' + (sy(v) + 4) + '" text-anchor="end">' + Math.round(v).toLocaleString("en-US") + "</text>";
   }
-  s += '<text x="' + pl + '" y="' + (sTop - 8) + '" style="fill:var(--fg);font-weight:600">散戶 小台口數（紅 = 做多、綠 = 做空、⚠ = 異常）</text>';
+  s += '<text x="' + pl + '" y="' + (sTop - 8) + '" style="fill:var(--fg);font-weight:600">散戶 小台口數（紅 = 做多、綠 = 做空、⚠ 異常、★ 強訊號）</text>';
   // 散戶追漲／追跌：整欄色帶（主圖＋副圖），先畫在最底層
   days.forEach(function (r, i) {
-    var sg = sig(r); if (!sg || !sg.m) return;
-    if ((sg.m === "top" && !VIS.up) || (sg.m === "bot" && !VIS.dn)) return;
-    var col = sg.m === "top" ? "var(--up-soft)" : "var(--down-soft)";
+    var mk = marked(r); if (!mk) return;
+    if ((mk === "top" && !VIS.up) || (mk === "bot" && !VIS.dn)) return;
+    var col = mk === "top" ? "var(--up-soft)" : "var(--down-soft)";
     s += '<rect x="' + (pl + step * i) + '" y="' + kTop + '" width="' + step + '" height="' + kH + '" fill="' + col + '"/>' +
          '<rect x="' + (pl + step * i) + '" y="' + sTop + '" width="' + step + '" height="' + sH + '" fill="' + col + '"/>';
   });
@@ -297,8 +389,9 @@ function drawChart(days) {
       s += '<rect x="' + (cx - bw / 2) + '" y="' + Math.min(yy, s0) + '" width="' + bw + '" height="' + Math.max(1, Math.abs(yy - s0)) + '" fill="' + (r.retail > 0 ? "var(--up)" : r.retail < 0 ? "var(--down)" : "var(--muted)") + '"' +
            "/>";
       // 異常追漲（柱往上）→ ⚠ 標在柱頂上方；異常追跌（柱往下）→ ⚠ 標在柱底下方
-      if (sg && sg.m === "top" && VIS.up) s += '<text x="' + cx + '" y="' + Math.max(sTop + 10, yy - 4) + '" text-anchor="middle" style="fill:var(--up);font-size:12px;font-weight:700">⚠</text>';
-      if (sg && sg.m === "bot" && VIS.dn) s += '<text x="' + cx + '" y="' + Math.min(sTop + sH - 1, yy + 13) + '" text-anchor="middle" style="fill:var(--down);font-size:12px;font-weight:700">⚠</text>';
+      var mk = marked(r), wm = r._strong ? "★" : "⚠";
+      if (mk === "top" && VIS.up) s += '<text x="' + cx + '" y="' + Math.max(sTop + 10, yy - 4) + '" text-anchor="middle" style="fill:var(--up);font-size:12px;font-weight:700">' + wm + "</text>";
+      if (mk === "bot" && VIS.dn) s += '<text x="' + cx + '" y="' + Math.min(sTop + sH - 1, yy + 13) + '" text-anchor="middle" style="fill:var(--down);font-size:12px;font-weight:700">' + wm + "</text>";
     }
   });
   // 均線折線
@@ -347,7 +440,7 @@ function drawChart(days) {
     T(4).textContent = "漲跌 " + chgTxt(r.change);
     T(5).textContent = "5EMA " + (E5[i] === null ? "-" : fmt(Math.round(E5[i]))) + "　10EMA " + (E10[i] === null ? "-" : fmt(Math.round(E10[i])));
     T(6).textContent = "法人 " + sign(r.instNet) + "　散戶 " + sign(r.retail);
-    T(7).textContent = sg ? "散戶 " + sg.s : "";
+    T(7).textContent = sg ? "散戶 " + sg.s + (r._strong ? " ★" : "") + (r._rev === true ? "　隔日✓" : r._rev === false ? "　隔日✗" : "") : "";
     emaTxt(i);
     var tx = cx + 12; if (tx + TW > W - 2) tx = cx - TW - 12; if (tx < 2) tx = 2;
     tip.setAttribute("transform", "translate(" + tx + "," + (kTop + 2) + ")");
@@ -378,8 +471,8 @@ function query() {
 function downloadCsv() {
   if (!last) return;
   var v = function (x) { return x === null || x === undefined ? "" : x; };
-  var lines = ["日期,開盤價,最高價,最低價,收盤價,5EMA,10EMA,漲跌,自營商,投信,外資,法人合計,散戶(×-1),散戶行為"];
-  last.forEach(function (r) { var sg = sig(r); lines.push([r.date, v(r.open), v(r.high), v(r.low), v(r.close), v(r.ema5), v(r.ema10), v(r.change), v(r.dealer), v(r.trust), v(r.foreign), v(r.instNet), v(r.retail), sg ? sg.s : ""].join(",")); });
+  var lines = ["日期,開盤價,最高價,最低價,收盤價,5EMA,10EMA,漲跌,自營商,投信,外資,法人合計,散戶(×-1),散戶行為,強訊號,隔日漲跌,隔日反轉"];
+  last.forEach(function (r) { var sg = sig(r); lines.push([r.date, v(r.open), v(r.high), v(r.low), v(r.close), v(r.ema5), v(r.ema10), v(r.change), v(r.dealer), v(r.trust), v(r.foreign), v(r.instNet), v(r.retail), sg ? sg.s.replace("⚠ ", "") : "", r._strong ? "★" : "", v(r._next), r._rev === null || r._rev === undefined ? "" : (r._rev ? "Y" : "N")].join(",")); });
   var a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob(["﻿" + lines.join("\n")], { type: "text/csv;charset=utf-8" }));
   a.download = "MTX_retail_" + last[0].date.replace(/\//g, "") + "_" + last[last.length - 1].date.replace(/\//g, "") + ".csv";
@@ -416,6 +509,12 @@ document.querySelectorAll("#panel .vis").forEach(function (c) {
   c.addEventListener("change", function () { setVis(c.dataset.k, c.checked); });
 });
 syncLegend();
+$("onlyStrong").checked = ONLY_STRONG;
+$("onlyStrong").onchange = function () {
+  ONLY_STRONG = $("onlyStrong").checked;
+  try { localStorage.setItem("retail_onlyStrong", ONLY_STRONG ? "1" : "0"); } catch (e) {}
+  if (last) render(last);
+};
 // ☰ 設定面板
 try { $("showK").checked = localStorage.getItem("retail_showK") === "1"; } catch (e) {}
 $("showK").onchange = function () {
