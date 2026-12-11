@@ -138,12 +138,14 @@
   #sum .vs .tr { font-weight:700; }
   #sum .vs .tr.up { color:var(--up); } #sum .vs .tr.dn { color:var(--down); } #sum .vs .tr.eq { color:var(--muted); }
   #sum table.mini td.a { white-space:nowrap; }
-  #sum table.mini td.yd .tag { opacity:.55; }
+  #sum table.mini td.yd .tag, #sum table.mini td.yd .q { opacity:.55; }
+  #sum table.mini small.q { display:block; margin-top:2px; font-variant-numeric:tabular-nums; }
+  #sum table.mini td.df { text-align:right; font-weight:700; font-variant-numeric:tabular-nums; white-space:nowrap; }
   #sum table.mini .cg { margin-left:6px; font-size:11px; color:var(--accent); font-weight:700; }
   #sum table.mini tr.cgrow td { background:var(--th-bg); }
   #sum table.mini .vh { display:flex; justify-content:space-between; min-width:96px; margin-left:auto; gap:8px; }
   @media (max-width: 520px) {   /* 手機：縮小間距，轉變只用整列底色標示 */
-    #sum table.mini .cg { display:none; }
+    #sum table.mini .cg, #sum table.mini .nr { display:none; }   /* 近月明細在下方表格看 */
     #sum table.mini td .vc, #sum table.mini .vh { min-width:0; }
     #sum table.mini td, #sum table.mini th { padding-left:3px; padding-right:3px; }
     #sum table.mini .tag { padding:1px 6px; font-size:11px; }
@@ -400,12 +402,17 @@ function summary(days) {
     var tag = it ? '<span class="tag ' + (it.s > 0 ? "rt-long" : it.s < 0 ? "rt-short" : "rt-na") + '">' + shortAct(it) + "</span>" : "";
     // 昨日 → 今日：動作不同就標「轉變」並整列標示
     var chg = pa && it && pit && shortAct(it) !== shortAct(pit);
+    // 標籤下方顯示當日加碼／回補口數（全月 Δ），差異欄 = 今日 Δ − 昨日 Δ
+    var pd = P ? P[k + "AllChg"] : null;
+    var qty = function (v) { return '<small class="q ' + (v == null ? "m" : cls(v)) + '">' + (v == null ? "-" : sign(v)) + "</small>"; };
+    var diff = d1 != null && pd != null ? d1 - pd : null;
     var cmpCell = pa
-      ? '<td class="a yd">' + tagOf(pit) + '</td><td class="a">' + tag + (chg ? '<span class="cg">轉變</span>' : "") + "</td>"
-      : '<td class="a">' + tag + "</td>";
+      ? '<td class="a yd">' + tagOf(pit) + qty(pd) + '</td><td class="a">' + tag + (chg ? '<span class="cg">轉變</span>' : "") + qty(d1) + "</td>" +
+        '<td class="df ' + (diff == null ? "m" : cls(diff)) + '">' + (diff == null ? "-" : sign(diff)) + "</td>"
+      : '<td class="a">' + tag + qty(d1) + "</td>";
     return '<tr' + (chg ? ' class="cgrow"' : "") + '><td class="k">' + name + "</td>" + cmpCell +
       '<td class="' + cls(c1) + '"><span class="vc">' + badge(k, c1) + "<b>" + sign(c1) + "</b></span>" + '<small class="' + cls(d1) + '">' + chgTxt(d1) + "</small></td>" +
-      '<td class="' + cls(c2) + '"><span class="vc">' + badge(k, c2) + "<b>" + sign(c2) + "</b></span>" + '<small class="' + (d2 == null ? "m" : cls(d2)) + '">' + (d2 == null && L.rollover ? "換月" : chgTxt(d2)) + "</small></td></tr>";
+      '<td class="nr ' + cls(c2) + '"><span class="vc">' + badge(k, c2) + "<b>" + sign(c2) + "</b></span>" + '<small class="' + (d2 == null ? "m" : cls(d2)) + '">' + (d2 == null && L.rollover ? "換月" : chgTxt(d2)) + "</small></td></tr>";
   };
   var it = function (k) { return a.items.filter(function (x) { return x.k === k; })[0]; };
   var pit = function (k) { return pa ? pa.items.filter(function (x) { return x.k === k; })[0] : null; };
@@ -423,7 +430,7 @@ function summary(days) {
       (L.close != null ? '<span class="ix">' + (IDX_NAME === "加權指數" ? "加權 " : "台指期 ") + fmt(Math.round(L.close)) + ' <span class="' + cls(L.change) + '">' + chgTxt(L.change == null ? null : Math.round(L.change)) + "</span></span>" : "") + "</div>" +
     '<div class="say">' + say + "</div>" +
     (function () { var j = judge(days, a); return j.pts.length ? '<div class="jg"><div class="jt">判斷 <span class="tag sm ' + a.c + '">' + j.end + '</span></div><ul>' + j.pts.map(function (t) { return "<li>" + t + "</li>"; }).join("") + "</ul></div>" : ""; })() +
-    '<table class="mini"><thead><tr><th></th>' + (pa ? '<th style="text-align:left">昨日</th>' : "") + '<th style="text-align:left">今日</th><th><span class="vh"><span>多空</span><span>全月 / Δ</span></span></th><th><span class="vh"><span>多空</span><span>近月 / Δ</span></span></th></tr></thead><tbody>' +
+    '<table class="mini"><thead><tr><th></th>' + (pa ? '<th style="text-align:left">昨日</th>' : "") + '<th style="text-align:left">今日</th>' + (pa ? '<th title="今日加碼／回補口數 − 昨日">差異</th>' : "") + '<th><span class="vh"><span>多空</span><span>全月 / Δ</span></span></th><th class="nr"><span class="vh"><span>多空</span><span>近月 / Δ</span></span></th></tr></thead><tbody>' +
       row("期貨", "fut", it("期貨"), pit("期貨")) + row("買權", "call", it("買權"), pit("買權")) + row("賣權", "put", it("賣權"), pit("賣權")) + "</tbody></table>" +
     '<div class="foot">結構：' + base + (st.length ? "　｜　" + st.join("、") : "") + "</div>";
 }
