@@ -71,6 +71,18 @@
   .rt-long { background:var(--up-soft); color:var(--up); box-shadow:inset 0 0 0 1px var(--up); }
   .rt-short { background:var(--down-soft); color:var(--down); box-shadow:inset 0 0 0 1px var(--down); }
   .rt-na { background:var(--chip); color:var(--chip-fg); }
+  /* 異常行為：實心醒目標籤＋整列左側色條＋淡底色 */
+  .tag.abn { color:#fff; box-shadow:none; padding:2px 10px; }
+  .tag.rt-long.abn { background:var(--up); }
+  .tag.rt-short.abn { background:var(--down); }
+  tbody tr.abn-up td { background:var(--up-soft); }
+  tbody tr.abn-dn td { background:var(--down-soft); }
+  tbody tr.abn-up td:first-child { box-shadow:inset 4px 0 0 var(--up); }
+  tbody tr.abn-dn td:first-child { box-shadow:inset 4px 0 0 var(--down); }
+  .alert { margin-top:6px; padding:6px 10px; border-radius:8px; font-size:13px; font-weight:600; }
+  .alert.up { background:var(--up-soft); color:var(--up); box-shadow:inset 3px 0 0 var(--up); }
+  .alert.dn { background:var(--down-soft); color:var(--down); box-shadow:inset 3px 0 0 var(--down); }
+  .cnt { margin-left:8px; font-size:12px; color:var(--muted); font-weight:500; }
   .chart { margin-top:10px; background:var(--card); border:1px solid var(--line); border-radius:10px; padding:8px 12px; }
   .chart h2 { font-size:12px; margin:0 0 4px; font-weight:600; color:var(--fg); }
   .chart svg { width:100%; height:auto; display:block; touch-action:pan-y; -webkit-user-select:none; user-select:none; }
@@ -109,16 +121,16 @@
       <label class="chk"><input type="checkbox" id="showK"> 表格顯示K線資訊</label>
       <label class="chk"><input type="checkbox" class="vis" data-k="e5"> 顯示 5EMA</label>
       <label class="chk"><input type="checkbox" class="vis" data-k="e10"> 顯示 10EMA</label>
-      <label class="chk"><input type="checkbox" class="vis" data-k="up"> 顯示 散戶追漲 色帶</label>
-      <label class="chk"><input type="checkbox" class="vis" data-k="dn"> 顯示 散戶追跌 色帶</label>
+      <label class="chk"><input type="checkbox" class="vis" data-k="up"> 顯示 異常追漲 色帶</label>
+      <label class="chk"><input type="checkbox" class="vis" data-k="dn"> 顯示 異常追跌 色帶</label>
     </div>
   </div>
   <div id="msg"></div>
   <div class="wrap" id="out" hidden></div>
   <div class="chart" id="chartw" hidden>
     <h2 class="lgrow"><span class="ttl">台指期 近月 K 線</span>
-      <button type="button" class="lgb" data-k="up" title="點一下顯示／隱藏"><i style="background:var(--up-soft);box-shadow:inset 0 0 0 1px var(--up)"></i>散戶追漲</button>
-      <button type="button" class="lgb" data-k="dn" title="點一下顯示／隱藏"><i style="background:var(--down-soft);box-shadow:inset 0 0 0 1px var(--down)"></i>散戶追跌</button>
+      <button type="button" class="lgb" data-k="up" title="點一下顯示／隱藏"><i style="background:var(--up-soft);box-shadow:inset 0 0 0 1px var(--up)"></i>異常追漲</button>
+      <button type="button" class="lgb" data-k="dn" title="點一下顯示／隱藏"><i style="background:var(--down-soft);box-shadow:inset 0 0 0 1px var(--down)"></i>異常追跌</button>
     </h2>
     <div class="lgrow">
       <button type="button" class="lgb" data-k="e5" title="點一下顯示／隱藏"><i style="background:var(--mark)"></i>5EMA <b id="emaVal">-</b></button>
@@ -130,12 +142,14 @@
     <div id="sum"></div>
     <h2>散戶籌碼 說明</h2>
     <div class="m">法人合計 = 小型臺指 自營商＋投信＋外資「多空交易口數淨額」。散戶 = 法人合計 × −1（法人作多 → 散戶做空；法人作空 → 散戶做多）。散戶常被視為反向指標。</div>
-    <div class="it"><span class="tag rt-long">做多（追漲）</span> 台指期上漲 ＋ 法人作空
-      <div class="m">散戶追漲作多，漲勢可能過熱。圖上該日整欄紅色底。</div></div>
-    <div class="it"><span class="tag rt-short">做空（追跌）</span> 台指期下跌 ＋ 法人作多
-      <div class="m">散戶的常態是逆勢做多，此時卻追跌做空，賣壓可能接近尾聲。圖上該日整欄綠色底。</div></div>
-    <div class="it"><span class="tag rt-na">做空</span> 台指期上漲 ＋ 法人作多　<span class="tag rt-na">做多</span> 台指期下跌 ＋ 法人作空
-      <div class="m">散戶逆勢操作是常態，參考性不大。</div></div>
+    <div class="it"><b>散戶的正常反應</b>
+      <div class="m">台指期下跌：原本留空的散戶做多出場、原本留多的散戶加碼攤平 → 散戶「做多」是正常。<br>台指期上漲：原本作多的散戶做空出場、原本留空的散戶加碼攤平 → 散戶「做空」是正常。</div></div>
+    <div class="it"><span class="tag rt-long abn">⚠ 異常追漲做多</span> 台指期上漲，散戶卻做多
+      <div class="m">不對勁：散戶異常追漲。若遇壓力過不去要注意。表格整列淡紅底＋左側紅條，圖上該日整欄紅色底、副圖標 ⚠。</div></div>
+    <div class="it"><span class="tag rt-short abn">⚠ 異常追跌做空</span> 台指期下跌，散戶卻做空
+      <div class="m">不對勁：散戶異常追跌。表格整列淡綠底＋左側綠條，圖上該日整欄綠色底、副圖標 ⚠。</div></div>
+    <div class="it"><span class="tag rt-na">做空（正常）</span> 台指期上漲　<span class="tag rt-na">做多（正常）</span> 台指期下跌
+      <div class="m">散戶正常反應，不另外標示。</div></div>
     <div class="m" style="margin-top:6px">以上僅供參考，非投資建議。期交所約 15:00 後公布當日三大法人資料，之前查詢當日會顯示「-」。</div>
   </div>
 </main>
@@ -156,15 +170,20 @@ function sign(v) { return v === null || v === undefined ? "-" : v > 0 ? "+" + fm
 function cls(v) { return v > 0 ? "up" : v < 0 ? "down" : ""; }
 function chgTxt(v) { return v === null || v === undefined ? "-" : (v > 0 ? "▲" : v < 0 ? "▼" : "") + fmt(Math.abs(v)); }
 
-// 散戶與行情同向（追漲／追跌）→ 可能翻轉；逆勢 → 參考性不大
-// s = 散戶行為；m = 反轉訊號（"top" 留意回檔 / "bot" 留意反彈 / "" 參考性不大）
+// 散戶正常反應：
+//   下跌 → 原空單做多出場、原多單加碼攤平 → 散戶「做多」＝正常
+//   上漲 → 原多單做空出場、原空單加碼攤平 → 散戶「做空」＝正常
+// 異常：上漲還追漲做多、下跌還追跌做空
+// s = 散戶行為；m = 異常方向（"top" 異常追漲 / "bot" 異常追跌 / "" 正常）
 function sig(r) {
   if (r.retail === null || r.change === null || !r.retail || !r.change) return null;
-  if (r.change > 0 && r.retail > 0) return { s: "做多（追漲）", c: "rt-long", m: "top", t: "台指期上漲＋法人作空、散戶追漲做多" };
-  if (r.change < 0 && r.retail < 0) return { s: "做空（追跌）", c: "rt-short", m: "bot", t: "台指期下跌＋法人作多、散戶追跌做空（常態應是逆勢做多）" };
+  if (r.change > 0 && r.retail > 0) return { s: "⚠ 異常追漲做多", c: "rt-long abn", m: "top",
+    t: "異常：台指期上漲，散戶卻追漲做多（正常應是多單做空出場、空單加碼攤平）。若遇壓力過不去要注意" };
+  if (r.change < 0 && r.retail < 0) return { s: "⚠ 異常追跌做空", c: "rt-short abn", m: "bot",
+    t: "異常：台指期下跌，散戶卻追跌做空（正常應是空單做多出場、多單加碼攤平）。若跌到支撐守住要注意" };
   return r.change > 0
-    ? { s: "做空", c: "rt-na", m: "", t: "台指期上漲＋法人作多、散戶做空：散戶逆勢，參考性不大" }
-    : { s: "做多", c: "rt-na", m: "", t: "台指期下跌＋法人作空、散戶做多：散戶逆勢，參考性不大" };
+    ? { s: "做空（正常）", c: "rt-na", m: "", t: "正常：台指期上漲，原多單做空出場、原空單加碼攤平" }
+    : { s: "做多（正常）", c: "rt-na", m: "", t: "正常：台指期下跌，原空單做多出場、原多單加碼攤平" };
 }
 // 結算日：隔天近月合約換月 → 今天結算；最後一天沒有隔天，用「第三個週三且近月 = 當月」
 function isSettle(all, i) {
@@ -187,7 +206,7 @@ function render(days) {
   days.forEach(function (r, i) {
     var sg = sig(r);
     var tip = "自營商 " + sign(r.dealer) + "、投信 " + sign(r.trust) + "、外資 " + sign(r.foreign);
-    h += '<tr class="' + (i === days.length - 1 ? "latest" : "") + (r.settle ? " settle" : "") + '"><td class="d">' + r.date.slice(5) + (r.settle ? '<span class="st" title="' + r.expiry + ' 合約結算">結算</span>' : "") + "</td>" +
+    h += '<tr class="' + (i === days.length - 1 ? "latest" : "") + (r.settle ? " settle" : "") + (sg && sg.m === "top" ? " abn-up" : sg && sg.m === "bot" ? " abn-dn" : "") + '"><td class="d">' + r.date.slice(5) + (r.settle ? '<span class="st" title="' + r.expiry + ' 合約結算">結算</span>' : "") + "</td>" +
       (showK ? "<td>" + fmt(r.open) + "</td><td>" + fmt(r.high) + "</td><td>" + fmt(r.low) + "</td>" +
       '<td class="cl">' + fmt(r.close) + "</td>" : "") +
       '<td class="' + cls(r.change) + '">' + chgTxt(r.change) + "</td>" +
@@ -203,7 +222,13 @@ function render(days) {
   var L = days[days.length - 1], ls = sig(L);
   $("sum").innerHTML = "<b>最新 " + L.date + "</b>　台指期 <span class=\"" + cls(L.change) + "\">" + chgTxt(L.change) + "</span>" +
     "，法人 <span class=\"" + cls(L.instNet) + "\">" + sign(L.instNet) + "</span>、散戶 <span class=\"" + cls(L.retail) + "\">" + (L.retail === null ? "尚未公布" : sign(L.retail) + " 口（" + (L.retail > 0 ? "做多" : L.retail < 0 ? "做空" : "持平") + "）") + "</span>" +
-    (ls ? '　散戶行為 <span class="tag ' + ls.c + '">' + ls.s + "</span><div class=\"m\">" + ls.t + "</div>" : "");
+    (ls ? '　散戶行為 <span class="tag ' + ls.c + '">' + ls.s + "</span>" : "") +
+    (ls && ls.m ? '<div class="alert ' + (ls.m === "top" ? "up" : "dn") + '">' + ls.t + "</div>" : ls ? '<div class="m">' + ls.t + "</div>" : "");
+  // 區間內異常次數
+  var nUp = 0, nDn = 0;
+  days.forEach(function (r) { var g = sig(r); if (g && g.m === "top") nUp++; if (g && g.m === "bot") nDn++; });
+  $("sum").innerHTML += '<div class="m" style="margin-top:6px">近 ' + days.length + " 日異常：" +
+    '<span class="up">異常追漲 ' + nUp + " 次</span>、" + '<span class="down">異常追跌 ' + nDn + " 次</span></div>";
   $("msg").className = "";
   $("msg").textContent = days[0].date + " ～ " + L.date + "，共 " + days.length + " 個交易日";
 }
@@ -244,7 +269,7 @@ function drawChart(days) {
     v = smin + (smax - smin) * t / 2;
     s += '<line x1="' + pl + '" x2="' + (W - pr) + '" y1="' + sy(v) + '" y2="' + sy(v) + '" stroke="var(--grid)"/><text x="' + (pl - 6) + '" y="' + (sy(v) + 4) + '" text-anchor="end">' + Math.round(v).toLocaleString("en-US") + "</text>";
   }
-  s += '<text x="' + pl + '" y="' + (sTop - 8) + '" style="fill:var(--fg);font-weight:600">散戶 小台口數（紅 = 做多、綠 = 做空）</text>';
+  s += '<text x="' + pl + '" y="' + (sTop - 8) + '" style="fill:var(--fg);font-weight:600">散戶 小台口數（紅 = 做多、綠 = 做空、⚠ = 異常）</text>';
   // 散戶追漲／追跌：整欄色帶（主圖＋副圖），先畫在最底層
   days.forEach(function (r, i) {
     var sg = sig(r); if (!sg || !sg.m) return;
@@ -271,6 +296,9 @@ function drawChart(days) {
       var yy = sy(r.retail);
       s += '<rect x="' + (cx - bw / 2) + '" y="' + Math.min(yy, s0) + '" width="' + bw + '" height="' + Math.max(1, Math.abs(yy - s0)) + '" fill="' + (r.retail > 0 ? "var(--up)" : r.retail < 0 ? "var(--down)" : "var(--muted)") + '"' +
            "/>";
+      // 異常追漲（柱往上）→ ⚠ 標在柱頂上方；異常追跌（柱往下）→ ⚠ 標在柱底下方
+      if (sg && sg.m === "top" && VIS.up) s += '<text x="' + cx + '" y="' + Math.max(sTop + 10, yy - 4) + '" text-anchor="middle" style="fill:var(--up);font-size:12px;font-weight:700">⚠</text>';
+      if (sg && sg.m === "bot" && VIS.dn) s += '<text x="' + cx + '" y="' + Math.min(sTop + sH - 1, yy + 13) + '" text-anchor="middle" style="fill:var(--down);font-size:12px;font-weight:700">⚠</text>';
     }
   });
   // 均線折線
