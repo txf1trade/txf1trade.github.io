@@ -377,7 +377,7 @@ html[data-theme="light"] img, html[data-theme="light"] video { filter:invert(1) 
                     <div class="bg-[#0f131a] rounded-lg border border-purple-900/60 p-2.5 space-y-2">
                         <div class="flex items-center justify-between gap-2 flex-wrap">
                             <span class="text-[11px] font-bold text-purple-300 flex items-center gap-1.5">
-                                <i class="fa-solid fa-file-import"></i>匯入券商未平倉（貼上表格 / 上傳 Excel）
+                                <i class="fa-solid fa-file-import"></i>匯入券商未平倉 / 已平倉彙整（貼上表格 / 上傳 Excel）
                             </span>
                             <div class="flex items-center gap-1.5 flex-wrap">
                                 <label class="cursor-pointer px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-emerald-800 hover:bg-emerald-700 text-white flex items-center gap-1">
@@ -388,9 +388,13 @@ html[data-theme="light"] img, html[data-theme="light"] video { filter:invert(1) 
                                     <input type="checkbox" id="optAutoApplyToggle" checked class="accent-purple-500">
                                     <span>貼上即自動同步</span>
                                 </label>
+                                <label class="inline-flex items-center gap-1 text-[10px] text-slate-300 bg-[#181e2a] border border-slate-700 rounded-lg px-2 py-1 cursor-pointer" title="貼上「已平倉部位彙整」（有沖銷序號/平倉價的表格）時，把淨損益加進預設權益數與已平倉損益。同一沖銷序號不會重複計入">
+                                    <input type="checkbox" id="optClosedEquityToggle" checked class="accent-blue-500">
+                                    <span>已平倉計入權益數</span>
+                                </label>
                             </div>
                         </div>
-                        <textarea id="optPasteArea" rows="3" oninput="onOptPasteInput()" placeholder="從券商軟體複製未平倉表格（含不含表頭都可以）貼在這裡，例如：&#10;平倉	閃電	TXV37500L6	臺指選擇權F2 12C37500	B	31	99.0806	12	..." class="w-full bg-[#181e2a] border border-slate-700 rounded-lg px-2 py-1.5 font-mono text-[11px] text-slate-200 focus:outline-none focus:border-purple-500 custom-scrollbar"></textarea>
+                        <textarea id="optPasteArea" rows="3" oninput="onOptPasteInput()" placeholder="從券商軟體複製「未平倉」或「已平倉部位彙整」表格貼在這裡（已平倉需含表頭：沖銷日期、沖銷序號…），例如：&#10;平倉	閃電	TXV37500L6	臺指選擇權F2 12C37500	B	31	99.0806	12	..." class="w-full bg-[#181e2a] border border-slate-700 rounded-lg px-2 py-1.5 font-mono text-[11px] text-slate-200 focus:outline-none focus:border-purple-500 custom-scrollbar"></textarea>
                         <div class="flex items-center gap-2 flex-wrap">
                             <button onclick="applyOptImport('sync')" class="px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-purple-700 hover:bg-purple-600 text-white"><i class="fa-solid fa-rotate mr-1"></i>同步更新</button>
                             <button onclick="applyOptImport('replace')" class="px-2.5 py-1 text-[11px] font-semibold rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700" title="清掉目前所有選擇權部位，改成表格內容">取代全部</button>
@@ -1474,7 +1478,7 @@ html[data-theme="light"] img, html[data-theme="light"] video { filter:invert(1) 
                             <span class="px-1.5 py-0.2 rounded text-[9px] ${(item.sideName === '多單' || item.sideName === '買進') ? 'bg-rose-950 text-rose-300' : 'bg-emerald-950 text-emerald-300'}">${item.sideName} ${item.qty}口</span>
                         </div>
                         <div class="text-[10px] text-slate-400 font-mono">
-                            均價 ${item.costPrice.toLocaleString()} ➔ 平倉 ${item.closePrice.toLocaleString()} (${item.pts >= 0 ? '+' : ''}${item.pts.toFixed(1)}點)
+                            均價 ${item.costPrice.toLocaleString()} ➔ 平倉 ${item.closePrice.toLocaleString()} (${item.pts >= 0 ? '+' : ''}${item.pts.toFixed(1)}點)${item.fee ? ` ｜ 手續費+稅 ${item.fee.toLocaleString()}` : ''}
                         </div>
                     </div>
                     <div class="text-right font-mono font-bold ${pnlColor} text-xs">
@@ -2521,10 +2525,119 @@ html[data-theme="light"] img, html[data-theme="light"] video { filter:invert(1) 
             return true;
         }
 
+
+        // ===== 已平倉部位彙整（沖銷日期 / 沖銷序號 / 新倉價 / 平倉價 / 淨損益…） =====
+        const CLOSED_HEADERS = {
+            date: ['沖銷日期', '成交日期'], seq: ['沖銷序號'], name: ['商品名稱', '名稱'],
+            side: ['買賣別', '買/賣', '買賣'], qty: ['口數', '總口數'],
+            open: ['新倉價'], close: ['平倉價'], gross: ['平倉損益'],
+            fee: ['手續費'], tax: ['期交稅', '交易稅'], net: ['淨損益'], type: ['類型']
+        };
+
+        function findClosedHeader(row) {
+            const cells = row.map(c => String(c || '').trim());
+            if (!cells.includes('沖銷序號') && !(cells.includes('新倉價') && cells.includes('平倉價'))) return null;
+            const map = {};
+            Object.keys(CLOSED_HEADERS).forEach(k => {
+                for (const h of CLOSED_HEADERS[k]) { const i = cells.indexOf(h); if (i > -1) { map[k] = i; break; } }
+            });
+            return map;
+        }
+
+        function isClosedFormat(aoa) {
+            return (aoa || []).some(r => findClosedHeader((r || []).map(c => (c === null || c === undefined) ? '' : String(c))));
+        }
+
+        // 同一沖銷序號：有「平倉價」的列是平倉腳，另一列（新倉價）是建倉腳；平倉價欄只用來記錄，不會產生未平倉部位
+        function parseClosedRows(aoa) {
+            let map = null, skipped = 0;
+            const groups = {}, order = [];
+            aoa.forEach(rawRow => {
+                const row = (rawRow || []).map(c => (c === null || c === undefined) ? '' : String(c).trim());
+                if (!row.some(c => c !== '')) return;
+                const hm = findClosedHeader(row);
+                if (hm) { map = hm; return; }
+                if (!map) { skipped++; return; }
+                const g = k => map[k] !== undefined ? row[map[k]] : '';
+                const side = parseSide(g('side'));
+                const qty = cleanNum(g('qty'));
+                const open = cleanNum(g('open')), close = cleanNum(g('close'));
+                if (!side || !(qty > 0) || (isNaN(open) && isNaN(close))) { skipped++; return; }
+                const seq = g('seq') || ('row' + order.length);
+                const leg = {
+                    date: g('date'), name: g('name'), side, qty, open, close,
+                    gross: cleanNum(g('gross')), net: cleanNum(g('net')),
+                    fee: (cleanNum(g('fee')) || 0) + (cleanNum(g('tax')) || 0)
+                };
+                if (!groups[seq]) { groups[seq] = { opens: [], closes: [] }; order.push(seq); }
+                (!isNaN(close) ? groups[seq].closes : groups[seq].opens).push(leg);
+            });
+            const trades = [];
+            order.forEach(seq => {
+                const g = groups[seq];
+                g.closes.forEach((c, i) => {
+                    const o = g.opens[i] || g.opens[0];
+                    if (!o) { skipped++; return; }
+                    const isSell = o.side === 'S'; // 建倉為賣出＝空方
+                    const pts = isSell ? (o.open - c.close) : (c.close - o.open);
+                    const gross = !isNaN(c.gross) ? c.gross : Math.round(pts * c.qty * OPT_MULT);
+                    const fee = o.fee + c.fee;
+                    const net = !isNaN(c.net) ? c.net : gross - fee;
+                    trades.push({
+                        key: seq + '#' + i, date: c.date || o.date, name: c.name || o.name,
+                        isSell, qty: c.qty, entry: o.open, close: c.close, pts, gross, fee, net
+                    });
+                });
+                if (!g.closes.length) skipped += g.opens.length; // 只有建倉沒有平倉的列略過
+            });
+            return { trades, skipped };
+        }
+
+        function applyClosedTrades(parsed, srcLabel) {
+            const { trades, skipped } = parsed;
+            if (!trades.length) {
+                showOptImportMsg(`⚠️ 沒有讀到已平倉部位${skipped ? `（略過 ${skipped} 列）` : ''}`, 'warn');
+                return false;
+            }
+            const addEquity = document.getElementById('optClosedEquityToggle').checked;
+            const have = new Set(state.closedHistory.map(h => h.key).filter(Boolean));
+            let added = 0, dup = 0, sum = 0;
+            // 由舊到新逐筆 unshift，讓明細最新的在最上面
+            trades.slice().reverse().forEach(t => {
+                if (have.has(t.key)) { dup++; return; }
+                have.add(t.key);
+                const d = String(t.date || '');
+                state.closedHistory.unshift({
+                    key: t.key,
+                    time: /^\d{8}$/.test(d) ? `${d.slice(4, 6)}/${d.slice(6, 8)}` : d,
+                    symbolName: t.name,
+                    sideName: t.isSell ? '賣出' : '買進',
+                    qty: t.qty, costPrice: t.entry, closePrice: t.close,
+                    pnl: t.net, pts: t.pts, fee: t.fee, gross: t.gross
+                });
+                sum += t.net; added++;
+            });
+            if (addEquity && sum !== 0) {
+                defaultEquityInput.value = (parseFloat(defaultEquityInput.value) || 0) + sum;
+                closedPnLInput.value = (parseFloat(closedPnLInput.value) || 0) + sum;
+            }
+            renderClosedHistory();
+            calculate();
+            const t = new Date().toLocaleTimeString('zh-TW', { hour12: false });
+            showOptImportMsg(`✅ ${t} ${srcLabel}（已平倉彙整）：新增 ${added} 筆、重複略過 ${dup} 筆，淨損益 ${sum > 0 ? '+' : ''}${sum.toLocaleString()}${addEquity ? '（已計入權益數）' : '（僅記錄明細）'}${skipped ? `，略過 ${skipped} 列` : ''}`, 'ok');
+            return true;
+        }
+
+        // 依內容自動判斷是未平倉表還是已平倉彙整
+        function routeOptImport(aoa, mode, srcLabel) {
+            if (isClosedFormat(aoa)) return applyClosedTrades(parseClosedRows(aoa), srcLabel);
+            return applyParsedOptions(parseOptRows(aoa), mode, srcLabel);
+        }
+
         function applyOptImport(mode) {
             const text = document.getElementById('optPasteArea').value;
             if (!text.trim()) { showOptImportMsg('⚠️ 請先貼上券商表格或上傳檔案', 'warn'); return; }
-            applyParsedOptions(parseOptRows(splitTextToAoa(text)), mode, '貼上');
+            routeOptImport(splitTextToAoa(text), mode, '貼上');
         }
 
         let optPasteTimer = null;
@@ -2534,7 +2647,13 @@ html[data-theme="light"] img, html[data-theme="light"] video { filter:invert(1) 
             optPasteTimer = setTimeout(() => {
                 const text = document.getElementById('optPasteArea').value;
                 if (!text.trim()) { showOptImportMsg(''); return; }
-                const parsed = parseOptRows(splitTextToAoa(text));
+                const aoa = splitTextToAoa(text);
+                if (isClosedFormat(aoa)) {
+                    if (auto && auto.checked) routeOptImport(aoa, 'sync', '貼上');
+                    else showOptImportMsg(`讀到 ${parseClosedRows(aoa).trades.length} 筆已平倉部位，按「同步更新」套用`);
+                    return;
+                }
+                const parsed = parseOptRows(aoa);
                 if (auto && auto.checked) {
                     applyParsedOptions(parsed, 'sync', '貼上');
                 } else {
@@ -2573,12 +2692,12 @@ html[data-theme="light"] img, html[data-theme="light"] video { filter:invert(1) 
                         aoa = [];
                         for (const sn of wb.SheetNames) {
                             const rows = XLSX.utils.sheet_to_json(wb.Sheets[sn], { header: 1, raw: false, defval: '' });
-                            if (parseOptRows(rows).legs.length) { aoa = rows; break; }
+                            if (isClosedFormat(rows) ? parseClosedRows(rows).trades.length : parseOptRows(rows).legs.length) { aoa = rows; break; }
                             if (!aoa.length) aoa = rows;
                         }
                     }
                     const mode = document.getElementById('optAutoApplyToggle').checked ? 'sync' : 'replace';
-                    applyParsedOptions(parseOptRows(aoa), mode, file.name);
+                    routeOptImport(aoa, mode, file.name);
                 } catch (err) {
                     console.error(err);
                     showOptImportMsg('⚠️ 檔案讀取失敗：' + err.message, 'warn');
