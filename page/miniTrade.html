@@ -2640,7 +2640,7 @@
         resOf: () => multiPanes[pi].res
       };
       Z.feed = mkFeed(Z.prev);
-      Z.ser = ZN.map((nm, i) => P.chart.addLineSeries({ color: ZC[i], lineWidth: ZW[i], priceLineVisible: false, lastValueVisible: true, crosshairMarkerVisible: false, title: nm, priceFormat: INT_FMT }));
+      Z.ser = ZN.map((nm, i) => P.chart.addLineSeries({ color: ZC[i], lineWidth: ZW[i], priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, title: '', priceFormat: INT_FMT }));
       return Z;
     }
     zones = [0, 1, 2].map(makeZone).filter(Boolean);
@@ -2673,7 +2673,7 @@
       zUpdateInfo(Z, r);
       if (!r || r.daily) {
         Z.ser.forEach(s => s.setData([])); for (let i = 0; i < 5; i++) Z.prev['z' + i] = null;
-        if (r) Z.ser.forEach((s, i) => Z.lines.push([s, s.createPriceLine({ price: r.lv[i], color: ZC[i], lineWidth: ZW[i], lineStyle: (i === 1 || i === 3) ? 2 : 0, axisLabelVisible: true, title: ZN[i] })]));
+        if (r) Z.ser.forEach((s, i) => Z.lines.push([s, s.createPriceLine({ price: r.lv[i], color: ZC[i], lineWidth: ZW[i], lineStyle: (i === 1 || i === 3) ? 2 : 0, axisLabelVisible: false, title: '' })]));
         return;
       }
       Z.ser.forEach((s, i) => Z.feed(s, 'z' + i, r.out[i]));
@@ -3199,7 +3199,7 @@ window.TVInd = (function () {
     const d = r.def, sub = d.pane === 'sub', sid = sub ? 'ind_' + d.id : 'right';
     const pf = { type: 'price', precision: 0, minMove: 1 };
     r.series = d.series.map(sp => {
-      const o = { visible: !hid(d, sp.key), priceScaleId: sid, priceLineVisible: false, lastValueVisible: !!sp.label, crosshairMarkerVisible: false, title: sp.label ? (sp.title || '') : '', priceFormat: pf };
+      const o = { visible: !hid(d, sp.key), priceScaleId: sid, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, title: '', priceFormat: pf };
       if (sub && d.range) o.autoscaleInfoProvider = () => ({ priceRange: { minValue: d.range[0], maxValue: d.range[1] } });
       else if (!sub && !sp.scale) o.autoscaleInfoProvider = () => null;
       return sp.kind === 'hist'
