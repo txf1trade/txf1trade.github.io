@@ -200,7 +200,11 @@ $("prev").onclick = () => {
     $("end").value = iso(new Date());
   }
   syncPrev();
-  run(true);
+  // 只切換日期，不自動抓資料；同條件查過就直接顯示記住的結果，否則清空等按「計算」
+  const q = new URLSearchParams({ settle: $("settle").value.replaceAll("-", "/"), end: $("end").value.replaceAll("-", "/"), session: prefs.session });
+  const hit = CACHE[q.toString()];
+  if (hit) { DATA = hit; render(hit); }
+  else if ($("out").innerHTML) { DATA = null; $("out").innerHTML = `<p class="msg">日期已切換，按「計算」查詢</p>`; }
 };
 $("settle").addEventListener("change", syncPrev);
 
