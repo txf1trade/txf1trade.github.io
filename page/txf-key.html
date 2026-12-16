@@ -28,6 +28,8 @@
   .bar label { grid-column:1; display:flex; align-items:center; gap:8px; min-width:0; font-size:15px; color:var(--muted); white-space:nowrap; }
   .bar label input { flex:1 1 0; width:0; min-width:0; min-height:36px; padding:3px 8px; font-size:16px; color:var(--fg); -webkit-appearance:none; appearance:none; text-align:left; }
   .bar input::-webkit-date-and-time-value { text-align:left; }
+  .bar .act { grid-column:2; grid-row:2; display:flex; gap:6px; }
+  .bar .act button { min-height:36px; padding:3px 12px; font-size:15px; }
   .bar button.go { grid-column:2; grid-row:2; min-height:36px; padding:3px 14px; font-size:15px; }
   .bar .seg { grid-column:2; grid-row:1; align-self:center; }
   .bar .seg button { min-height:34px; padding:3px 10px; font-size:15px; }
@@ -69,7 +71,7 @@
   <label>結算日<input type="date" id="settle"></label>
   <div class="seg" id="sess" title="日盤：期交所三大法人（一般交易時段）；夜盤：盤後交易時段三大法人"></div>
   <label>計算到<input type="date" id="end"></label>
-  <button class="go" id="go" title="結算日預設最近一個第三個週三；遇休市順延請手動改">計算</button>
+  <div class="act"><button id="prev" title="切換到上一期：上期結算日 → 本期結算日前一天">上月</button><button class="go" id="go" title="結算日預設最近一個第三個週三；遇休市順延請手動改">計算</button></div>
 </div>
 <div id="out"></div>
 
@@ -167,8 +169,40 @@ function defaultSettle() {
   if (t > now) t = thirdWed(now.getFullYear(), now.getMonth() - 1);
   return t;
 }
+// 計算到：下一個結算日的前一天；還沒到就用今天
+function defaultEnd(settleStr) {
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const [y, m] = settleStr.split("-").map(Number);
+  const next = thirdWed(y, m); // m 為 1 起算，剛好等於下個月的 0 起算索引
+  next.setDate(next.getDate() - 1);
+  return next < today ? next : today;
+}
 $("settle").value = iso(defaultSettle());
-$("end").value = iso(new Date());
+$("end").value = iso(defaultEnd($("settle").value));
+// 改結算日時，「計算到」自動跳成該期的最後一天（上月 → 下個結算日前一天；本期 → 今天）
+$("settle").addEventListener("change", () => {
+  if ($("settle").value) $("end").value = iso(defaultEnd($("settle").value));
+});
+
+// 上月 / 本月 切換：上月 = 上期結算日 → 本期結算日前一天；本月 = 回到最近結算日 → 今天
+function syncPrev() {
+  $("prev").textContent = $("settle").value === iso(defaultSettle()) ? "上月" : "本月";
+}
+$("prev").onclick = () => {
+  if ($("go").disabled) return;
+  if ($("settle").value === iso(defaultSettle())) {
+    const cur = new Date($("settle").value + "T00:00:00");
+    const end = new Date(cur); end.setDate(end.getDate() - 1);   // 本期結算日前一天
+    $("settle").value = iso(thirdWed(cur.getFullYear(), cur.getMonth() - 1));
+    $("end").value = iso(end);
+  } else {
+    $("settle").value = iso(defaultSettle());
+    $("end").value = iso(new Date());
+  }
+  syncPrev();
+  run(true);
+};
+$("settle").addEventListener("change", syncPrev);
 
 async function run(useCache) {
   const btn = $("go");
