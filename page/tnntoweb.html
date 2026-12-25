@@ -1218,7 +1218,7 @@
 
                 // 「全時段綜合」改為只取「最近 N 個交易日」，避免拿到全部 120 天歷史資料時，
                 // 因合約轉倉、除權息等基期落差造成跨期間的「虛假迴歸」(R² 虛高但截距失真)
-                const RECENT_TRADING_DAYS = 1;
+                const RECENT_TRADING_DAYS = 2;
                 let tradingDateSet = new Set();
                 allPairs.forEach(p => {
                     tradingDateSet.add(new Date(p.time * 1000).toISOString().slice(0, 10));
