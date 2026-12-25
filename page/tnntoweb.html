@@ -387,6 +387,129 @@
             opacity: 0.35;
             text-decoration: line-through;
         }
+
+        /* 開關元件 */
+        .toggle-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-top: 10px;
+            padding-top: 8px;
+            border-top: 1px solid rgba(255,255,255,0.08);
+        }
+        .toggle-row-text {
+            display: flex;
+            flex-direction: column;
+        }
+        .toggle-row-title {
+            font-size: 13px;
+            font-weight: bold;
+        }
+        .toggle-row-sub {
+            font-size: 11px;
+            color: #9aa0ac;
+            margin-top: 2px;
+        }
+        .switch {
+            position: relative;
+            width: 38px;
+            height: 22px;
+            flex-shrink: 0;
+            margin-left: 10px;
+        }
+        .switch input {
+            opacity: 0;
+            width: 0;
+            height: 0;
+        }
+        .switch-slider {
+            position: absolute;
+            cursor: pointer;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background-color: #4a4e59;
+            border-radius: 22px;
+            transition: 0.2s;
+        }
+        .switch-slider:before {
+            position: absolute;
+            content: "";
+            height: 18px;
+            width: 18px;
+            left: 2px;
+            bottom: 2px;
+            background-color: #d0d0d0;
+            border-radius: 50%;
+            transition: 0.2s;
+        }
+        .switch input:checked + .switch-slider {
+            background-color: #3b8c4a;
+        }
+        .switch input:checked + .switch-slider:before {
+            transform: translateX(16px);
+            background-color: #ffffff;
+        }
+
+        /* 迴歸模型選擇狀態區塊 */
+        #regression-panel {
+            display: none;
+            margin-top: 8px;
+            margin-bottom: 8px;
+        }
+        .reg-status-card {
+            background: var(--box-bg);
+            border: 1px solid var(--border-color);
+            border-radius: 6px;
+            padding: 8px 10px;
+            margin-bottom: 8px;
+        }
+        .reg-status-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .reg-status-name {
+            font-weight: bold;
+            color: #ffcc66;
+            font-size: 14px;
+        }
+        .reg-status-r2 {
+            font-size: 12px;
+            color: #4caf50;
+        }
+        .reg-status-sub {
+            font-size: 11px;
+            color: var(--text-muted);
+            margin-top: 4px;
+        }
+        table.reg-compare {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 12px;
+            margin-bottom: 4px;
+        }
+        table.reg-compare th, table.reg-compare td {
+            padding: 4px 3px;
+            border: none;
+            border-bottom: 1px solid var(--border-color);
+            text-align: right;
+        }
+        table.reg-compare th:first-child, table.reg-compare td:first-child {
+            text-align: left;
+        }
+        table.reg-compare th {
+            color: var(--text-muted);
+            font-weight: normal;
+            font-size: 11px;
+            background: transparent;
+        }
+        tr.reg-row-selected td {
+            color: #ffcc66;
+            font-weight: bold;
+            background: rgba(255,204,102,0.08);
+        }
+        tr.reg-row-rejected td:last-child {
+            color: #e24b4a;
+        }
     </style>
 </head>
 <body data-theme="dark">
@@ -429,6 +552,17 @@
                     <input type="number" id="input-ema2" class="param-input" min="1" max="400" value="380" oninput="updateEmaInput('ema2', this.value)" onchange="updateEmaInput('ema2', this.value)">
                 </label>
                 <input type="range" id="slider-ema2" min="1" max="400" value="380" oninput="updateEmaSlider('ema2', this.value)">
+            </div>
+
+            <div class="toggle-row">
+                <div class="toggle-row-text">
+                    <span class="toggle-row-title">顯示迴歸模型比較</span>
+                    <span class="toggle-row-sub">三組時段 R² 比較與選用狀態</span>
+                </div>
+                <label class="switch">
+                    <input type="checkbox" id="toggle-regression-panel" onchange="toggleRegressionPanel(this.checked)">
+                    <span class="switch-slider"></span>
+                </label>
             </div>
         </div>
     </div>
@@ -477,6 +611,23 @@
         </tr>
     </table>
 
+    <div id="regression-panel">
+        <div class="section-title" style="margin-top:0;">迴歸模型選擇狀態</div>
+        <div class="reg-status-card">
+            <div class="reg-status-top">
+                <span class="reg-status-name" id="reg-selected-name">-</span>
+                <span class="reg-status-r2" id="reg-selected-r2">-</span>
+            </div>
+            <div class="reg-status-sub" id="reg-selected-sub">-</div>
+        </div>
+        <table class="reg-compare">
+            <tr><th>時段</th><th>樣本數</th><th>R²</th><th>狀態</th></tr>
+            <tbody id="reg-compare-body">
+                <tr><td colspan="4" style="text-align:center;color:var(--text-muted);">讀取中...</td></tr>
+            </tbody>
+        </table>
+    </div>
+
     <div class="charts-wrapper">
         <div class="chart-box">
             <div class="chart-legend-overlay">
@@ -519,6 +670,8 @@
 
 <script>
     let regressionModel = { a: 1, b: 0 };
+    let showRegressionPanel = false;
+    const MIN_SAMPLE_N = 20; // 樣本數防呆門檻：低於此值不列入候選
     let txLastClose = 0;
     let countdown = 8;
     let timerInterval = null;
@@ -650,6 +803,31 @@
 
     function updateDaysSlider(val) {
         updateDaysInput(val);
+    }
+
+    function toggleRegressionPanel(checked) {
+        showRegressionPanel = checked;
+        document.getElementById('regression-panel').style.display = checked ? 'block' : 'none';
+    }
+
+    function renderRegressionPanel(allModels, selected) {
+        if (!selected) return;
+        document.getElementById('reg-selected-name').textContent = `採用：${selected.name}`;
+        document.getElementById('reg-selected-r2').textContent = `R² = ${selected.r2.toFixed(4)}`;
+        document.getElementById('reg-selected-sub').textContent = `樣本數 n = ${selected.n}（最小樣本門檻 n ≥ ${MIN_SAMPLE_N}）`;
+
+        const tbody = document.getElementById('reg-compare-body');
+        tbody.innerHTML = '';
+        allModels.forEach(m => {
+            const tr = document.createElement('tr');
+            const passed = m.n >= MIN_SAMPLE_N;
+            const isSelected = selected && m.name === selected.name;
+            if (isSelected) tr.classList.add('reg-row-selected');
+            else if (!passed) tr.classList.add('reg-row-rejected');
+            const statusText = isSelected ? '已採用' : (passed ? '候選中' : '樣本不足');
+            tr.innerHTML = `<td>${m.name}</td><td>${m.n}</td><td>${m.r2.toFixed(3)}</td><td>${statusText}</td>`;
+            tbody.appendChild(tr);
+        });
     }
 
     function toggleChartEma(chartKey, index) {
@@ -1057,12 +1235,18 @@
                 let result2 = evaluateSubset(set2, "(2) 最後一日日夜盤");
                 let result3 = evaluateSubset(set3, "(3) 全時段綜合");
 
-                let models = [result1, result2, result3].filter(m => m.n > 1);
-                models.sort((A, B) => B.r2 - A.r2);
+                let allModels = [result1, result2, result3].filter(m => m.n > 1);
+                let candidateModels = allModels.filter(m => m.n >= MIN_SAMPLE_N);
+                candidateModels.sort((A, B) => B.r2 - A.r2);
+                allModels.sort((A, B) => B.r2 - A.r2);
 
-                if (models.length > 0) {
-                    let best = models[0];
+                // 優先在通過樣本數門檻的候選中挑 R² 最高者；若全部都不足，才退而求其次使用全部候選
+                let pool = candidateModels.length > 0 ? candidateModels : allModels;
+
+                if (pool.length > 0) {
+                    let best = pool[0];
                     regressionModel = { a: best.a, b: best.b };
+                    renderRegressionPanel(allModels, best);
                 }
             }
 
