@@ -1216,24 +1216,36 @@
 
                 let set1 = [], set2 = [], set3 = [];
 
+                // 「全時段綜合」改為只取「最近 N 個交易日」，避免拿到全部 120 天歷史資料時，
+                // 因合約轉倉、除權息等基期落差造成跨期間的「虛假迴歸」(R² 虛高但截距失真)
+                const RECENT_TRADING_DAYS = 20;
+                let tradingDateSet = new Set();
+                allPairs.forEach(p => {
+                    tradingDateSet.add(new Date(p.time * 1000).toISOString().slice(0, 10));
+                });
+                let sortedTradingDates = Array.from(tradingDateSet).sort();
+                let recentTradingDates = new Set(sortedTradingDates.slice(-RECENT_TRADING_DAYS));
+
                 allPairs.forEach(p => {
                     let d = new Date(p.time * 1000);
                     let hour = d.getHours();
                     let min = d.getMinutes();
                     let timeVal = hour * 60 + min;
-                    let isLastDay = (d.toISOString().slice(0, 10) === lastDateStr);
+                    let dateStr = d.toISOString().slice(0, 10);
+                    let isLastDay = (dateStr === lastDateStr);
+                    let isRecentWindow = recentTradingDates.has(dateStr);
 
                     let isNightSession = (hour >= 15 || hour < 4 || (hour === 4 && min <= 45));
                     let isDaySession = (timeVal >= (8 * 60 + 45) && timeVal <= (13 * 60 + 45));
 
                     if (isLastDay && isNightSession) set1.push(p);
                     if (isLastDay && (isDaySession || isNightSession)) set2.push(p);
-                    if (isNightSession || isDaySession) set3.push(p);
+                    if ((isNightSession || isDaySession) && isRecentWindow) set3.push(p);
                 });
 
                 let result1 = evaluateSubset(set1, "(1) 最後夜盤");
                 let result2 = evaluateSubset(set2, "(2) 最後一日日夜盤");
-                let result3 = evaluateSubset(set3, "(3) 全時段綜合");
+                let result3 = evaluateSubset(set3, `(3) 近${RECENT_TRADING_DAYS}交易日綜合`);
 
                 let allModels = [result1, result2, result3].filter(m => m.n > 1);
                 let candidateModels = allModels.filter(m => m.n >= MIN_SAMPLE_N);
