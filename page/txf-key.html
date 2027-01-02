@@ -1,4 +1,9 @@
-<!doctype html>
+// 外資台指期成本 / 關鍵價 —— Cloudflare Workers 單檔版（貼進 Cloudflare 網頁編輯器即可，不需要 npm）
+//   GET /                      → 網頁（內嵌在本檔下方 INDEX_HTML）
+//   GET /api/key?settle=YYYY/MM/DD&end=YYYY/MM/DD&session=day|night
+//   資料來源：先試期交所，被擋就改用 FinMind；選用設定：KV 綁定 CACHE（快取）、Secret FINMIND_TOKEN
+
+const INDEX_HTML = `<!doctype html>
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
@@ -28,8 +33,6 @@
   .bar label { grid-column:1; display:flex; align-items:center; gap:8px; min-width:0; font-size:15px; color:var(--muted); white-space:nowrap; }
   .bar label input { flex:1 1 0; width:0; min-width:0; min-height:36px; padding:3px 8px; font-size:16px; color:var(--fg); -webkit-appearance:none; appearance:none; text-align:left; }
   .bar input::-webkit-date-and-time-value { text-align:left; }
-  .bar .act { grid-column:2; grid-row:2; display:flex; gap:6px; }
-  .bar .act button { min-height:36px; padding:3px 12px; font-size:15px; }
   .bar button.go { grid-column:2; grid-row:2; min-height:36px; padding:3px 14px; font-size:15px; }
   .bar .seg { grid-column:2; grid-row:1; align-self:center; }
   .bar .seg button { min-height:34px; padding:3px 10px; font-size:15px; }
@@ -69,9 +72,9 @@
 </div>
 <div class="bar">
   <label>結算日<input type="date" id="settle"></label>
-  <div class="seg" id="sess" title="日盤：期交所三大法人（一般交易時段）；夜盤：盤後交易時段三大法人"></div>
+  <div class="seg" id="sess" title="日盤：一般交易時段；夜盤：盤後交易時段"></div>
   <label>計算到<input type="date" id="end"></label>
-  <div class="act"><button id="prev" title="切換到上一期：上期結算日 → 本期結算日前一天">上月</button><button class="go" id="go" title="結算日預設最近一個第三個週三；遇休市順延請手動改">計算</button></div>
+  <button class="go" id="go" title="結算日預設最近一個第三個週三；遇休市順延請手動改">計算</button>
 </div>
 <div id="out"></div>
 
@@ -131,9 +134,9 @@ applyTheme();
 function renderTools() {
   const full = prefs.cols === "full";
   $("tools").innerHTML =
-    `<button id="colsBtn" class="${full ? "on" : ""}" title="${full ? "完整欄位（點擊切換簡易）" : "簡易欄位（點擊切換完整）"}">${full ? "⊞" : "⊟"}</button>` +
-    `<button id="pnlBtn" class="${prefs.showPnl ? "on" : ""}" title="顯示／隱藏沖銷盈虧">$</button>` +
-    `<button id="themeBtn" title="切換深淺模式">${isDark() ? ICON_SUN : ICON_MOON}</button>`;
+    \`<button id="colsBtn" class="\${full ? "on" : ""}" title="\${full ? "完整欄位（點擊切換簡易）" : "簡易欄位（點擊切換完整）"}">\${full ? "⊞" : "⊟"}</button>\` +
+    \`<button id="pnlBtn" class="\${prefs.showPnl ? "on" : ""}" title="顯示／隱藏沖銷盈虧">$</button>\` +
+    \`<button id="themeBtn" title="切換深淺模式">\${isDark() ? ICON_SUN : ICON_MOON}</button>\`;
   $("colsBtn").onclick = () => setPref("cols", full ? "simple" : "full");
   $("pnlBtn").onclick = () => setPref("showPnl", !prefs.showPnl);
   $("themeBtn").onclick = () => setPref("theme", isDark() ? "light" : "dark");
@@ -143,7 +146,7 @@ renderTools();
 // ---- 日盤／夜盤切換 ----
 function renderSess() {
   $("sess").innerHTML = ["day", "night"].map((k) =>
-    `<button data-s="${k}" class="${prefs.session === k ? "on" : ""}">${SESS_NAME[k]}</button>`).join("");
+    \`<button data-s="\${k}" class="\${prefs.session === k ? "on" : ""}">\${SESS_NAME[k]}</button>\`).join("");
   $("sess").querySelectorAll("button").forEach((b) => (b.onclick = () => {
     if (b.dataset.s === prefs.session || $("go").disabled) return;
     prefs.session = b.dataset.s;
@@ -153,7 +156,7 @@ function renderSess() {
     const q = new URLSearchParams({ settle: $("settle").value.replaceAll("-", "/"), end: $("end").value.replaceAll("-", "/"), session: prefs.session });
     const hit = CACHE[q.toString()];
     if (hit) { DATA = hit; render(hit); }
-    else if ($("out").innerHTML) { DATA = null; $("out").innerHTML = `<p class="msg">已切換到${SESS_NAME[prefs.session]}，按「計算」查詢</p>`; }
+    else if ($("out").innerHTML) { DATA = null; $("out").innerHTML = \`<p class="msg">已切換到\${SESS_NAME[prefs.session]}，按「計算」查詢</p>\`; }
   }));
 }
 renderSess();
@@ -169,44 +172,8 @@ function defaultSettle() {
   if (t > now) t = thirdWed(now.getFullYear(), now.getMonth() - 1);
   return t;
 }
-// 計算到：下一個結算日的前一天；還沒到就用今天
-function defaultEnd(settleStr) {
-  const today = new Date(); today.setHours(0, 0, 0, 0);
-  const [y, m] = settleStr.split("-").map(Number);
-  const next = thirdWed(y, m); // m 為 1 起算，剛好等於下個月的 0 起算索引
-  next.setDate(next.getDate() - 1);
-  return next < today ? next : today;
-}
 $("settle").value = iso(defaultSettle());
-$("end").value = iso(defaultEnd($("settle").value));
-// 改結算日時，「計算到」自動跳成該期的最後一天（上月 → 下個結算日前一天；本期 → 今天）
-$("settle").addEventListener("change", () => {
-  if ($("settle").value) $("end").value = iso(defaultEnd($("settle").value));
-});
-
-// 上月 / 本月 切換：上月 = 上期結算日 → 本期結算日前一天；本月 = 回到最近結算日 → 今天
-function syncPrev() {
-  $("prev").textContent = $("settle").value === iso(defaultSettle()) ? "上月" : "本月";
-}
-$("prev").onclick = () => {
-  if ($("go").disabled) return;
-  if ($("settle").value === iso(defaultSettle())) {
-    const cur = new Date($("settle").value + "T00:00:00");
-    const end = new Date(cur); end.setDate(end.getDate() - 1);   // 本期結算日前一天
-    $("settle").value = iso(thirdWed(cur.getFullYear(), cur.getMonth() - 1));
-    $("end").value = iso(end);
-  } else {
-    $("settle").value = iso(defaultSettle());
-    $("end").value = iso(new Date());
-  }
-  syncPrev();
-  // 只切換日期，不自動抓資料；同條件查過就直接顯示記住的結果，否則清空等按「計算」
-  const q = new URLSearchParams({ settle: $("settle").value.replaceAll("-", "/"), end: $("end").value.replaceAll("-", "/"), session: prefs.session });
-  const hit = CACHE[q.toString()];
-  if (hit) { DATA = hit; render(hit); }
-  else if ($("out").innerHTML) { DATA = null; $("out").innerHTML = `<p class="msg">日期已切換，按「計算」查詢</p>`; }
-};
-$("settle").addEventListener("change", syncPrev);
+$("end").value = iso(new Date());
 
 async function run(useCache) {
   const btn = $("go");
@@ -214,7 +181,7 @@ async function run(useCache) {
   const ck = q.toString();
   if (useCache === true && CACHE[ck]) { DATA = CACHE[ck]; render(DATA); return; }
   btn.disabled = true; btn.textContent = "抓取中…";
-  $("out").innerHTML = `<p class="msg">向期交所抓${SESS_NAME[prefs.session]}資料中（有限流，第一次會比較慢）…</p>`;
+  $("out").innerHTML = \`<p class="msg">\${SESS_NAME[prefs.session]}計算中…</p>\`;
   try {
     const resp = await fetch(API_BASE + "/api/key?" + q);
     const text = await resp.text();
@@ -248,27 +215,27 @@ function render(d) {
   const { settle: s, rows, skipped } = d;
   const last = rows[rows.length - 1];
   const sess = d.session === "night" ? "night" : "day";
-  const sum = `<div class="msg"><b>外資${SESS_NAME[sess]}</b><span class="sbadge ${sess}">${sess === "night" ? "盤後 15:00–05:00" : "一般 08:45–13:45"}</span></div>
+  const sum = \`<div class="msg"><b>外資\${SESS_NAME[sess]}</b><span class="sbadge \${sess}">\${sess === "night" ? "盤後 15:00–05:00" : "一般 08:45–13:45"}</span></div>
   <div class="sum">
-    <div class="kcard ${shown ? "pin" : ""}" id="kcard">
-      <div class="t">結算日關鍵價（${s.date.slice(5)}）</div><div class="v">${num(s.key)}</div>
+    <div class="kcard \${shown ? "pin" : ""}" id="kcard">
+      <div class="t">結算日關鍵價（\${s.date.slice(5)}）</div><div class="v">\${num(s.key)}</div>
       <div class="tip">
-        <div class="r"><span>合約</span><span>${s.contract}</span></div>
-        <div class="r"><span>最高</span><span>${num(s.high)}</span></div>
-        <div class="r"><span>最低</span><span>${num(s.low)}</span></div>
-        <div class="r"><span>收盤</span><span>${num(s.dayClose)}</span></div>
+        <div class="r"><span>合約</span><span>\${s.contract}</span></div>
+        <div class="r"><span>最高</span><span>\${num(s.high)}</span></div>
+        <div class="r"><span>最低</span><span>\${num(s.low)}</span></div>
+        <div class="r"><span>收盤</span><span>\${num(s.dayClose)}</span></div>
       </div>
     </div>
-    <div><div class="t">最新 ${last.date.slice(5)}${sess === "night" ? " 夜盤" : ""} 關鍵位置</div><div class="v">${num(last.keyPrice)}</div></div>
-    <div><div class="t">外資均成本</div><div class="v">${num(last.avgCost)}</div></div>
-    <div><div class="t">留倉口數</div><div class="v ${neg(last.position)}">${num(last.position)}</div></div>
+    <div><div class="t">最新 \${last.date.slice(5)}\${sess === "night" ? " 夜盤" : ""} 關鍵位置</div><div class="v">\${num(last.keyPrice)}</div></div>
+    <div><div class="t">外資均成本</div><div class="v">\${num(last.avgCost)}</div></div>
+    <div><div class="t">留倉口數</div><div class="v \${neg(last.position)}">\${num(last.position)}</div></div>
   </div>
-  ${s.nightMissing ? '<div class="msg err">⚠ 抓不到夜盤資料，至高／至低只用日盤計算</div>' : ""}`;
+  \${s.nightMissing ? '<div class="msg err">⚠ 抓不到夜盤資料，至高／至低只用日盤計算</div>' : ""}\`;
 
   const yr = String(new Date().getFullYear());
   const fd = (x) => (x.slice(0, 4) === yr ? x.slice(5) : x); // 今年只顯示月/日，跨年顯示年/月/日
   $("out").innerHTML = sum + table(rows) +
-    (skipped.length ? `<p class="msg"><small>休市：${skipped.map(fd).join("、")}</small></p>` : "");
+    (skipped.length ? \`<p class="msg"><small>休市：\${skipped.map(fd).join("、")}</small></p>\` : "");
   // 點一下：開啟；點其他地方：自動隱藏；點兩下：固定顯示／關閉
   $("kcard").onclick = (e) => {
     e.stopPropagation();
@@ -287,14 +254,14 @@ function table(list) {
   const night = DATA && DATA.session === "night";
   const head = [night ? "夜盤開始日" : "日期"].concat(full ? ["買進口", "做多成本", "賣出口", "做空成本"] : [], ["沖銷口"], full ? ["沖銷後成本"] : [],
     ["關鍵位置", "留倉口數", "外資均成本"]).map((h) => "<th>" + h + "</th>").join("") +
-    (pnl ? `<th class="pnlc" title="點擊切換單位：點／元／億">沖銷盈虧(${unit})</th>` : "");
-  const body = list.map((r) => `<tr class="${r.isSettle ? "settle" : ""}">
-    <td${r.ahDate ? ` title="${r.date.slice(5)} 15:00 ~ 隔日 05:00（期交所夜盤表日期 ${r.ahDate.slice(5)}）"` : ""}>${r.date.slice(5)}${r.isSettle ? " 結算" : ""}${r.ahDate && !r.isSettle ? " 夜" : ""}</td>` +
-    (full ? `<td>${num(r.buyLots)}</td><td>${num(r.buyCost)}</td><td>${num(r.sellLots)}</td><td>${num(r.sellCost)}</td>` : "") +
-    `<td class="${neg(r.net)}">${num(r.net)}</td>` + (full ? `<td>${num(r.afterCost)}</td>` : "") +
-    `<td class="key">${num(r.keyPrice)}</td><td class="${neg(r.position)}">${num(r.position)}</td><td>${num(r.avgCost)}</td>` +
-    (pnl ? `<td class="pnlc ${neg(r.pnl)}">${pnlTxt(r)}</td>` : "") + "</tr>").join("");
-  return `<div class="wrap"><table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>`;
+    (pnl ? \`<th class="pnlc" title="點擊切換單位：點／元／億">沖銷盈虧(\${unit})</th>\` : "");
+  const body = list.map((r) => \`<tr class="\${r.isSettle ? "settle" : ""}">
+    <td\${r.ahDate ? \` title="\${r.date.slice(5)} 15:00 ~ 隔日 05:00"\` : ""}>\${r.date.slice(5)}\${r.isSettle ? " 結算" : ""}\${r.ahDate && !r.isSettle ? " 夜" : ""}</td>\` +
+    (full ? \`<td>\${num(r.buyLots)}</td><td>\${num(r.buyCost)}</td><td>\${num(r.sellLots)}</td><td>\${num(r.sellCost)}</td>\` : "") +
+    \`<td class="\${neg(r.net)}">\${num(r.net)}</td>\` + (full ? \`<td>\${num(r.afterCost)}</td>\` : "") +
+    \`<td class="key">\${num(r.keyPrice)}</td><td class="\${neg(r.position)}">\${num(r.position)}</td><td>\${num(r.avgCost)}</td>\` +
+    (pnl ? \`<td class="pnlc \${neg(r.pnl)}">\${pnlTxt(r)}</td>\` : "") + "</tr>").join("");
+  return \`<div class="wrap"><table><thead><tr>\${head}</tr></thead><tbody>\${body}</tbody></table></div>\`;
 }
 
 $("go").onclick = run;
@@ -305,3 +272,499 @@ document.addEventListener("click", () => { if (shown && !pinned) { shown = false
 </script>
 </body>
 </html>
+`;
+
+// ---------- 來源二：FinMind（期交所要求真人驗證、抓不到時使用） ----------
+// 選用：在 Worker 設定加 Secret「FINMIND_TOKEN」。夜盤三大法人需要 FinMind 付費會員的 token
+const FINMIND = "https://api.finmindtrade.com/api/v4/data";
+let TOKEN = "";
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const p2 = (n) => (n < 10 ? "0" : "") + n;
+// 台灣時間的今天（UTC+8）
+const todayStr = () => fmtDate(new Date(Date.now() + 8 * 3600e3));
+const okDate = (s) => /^\d{4}\/\d{2}\/\d{2}$/.test(s);
+const fmtDate = (d) => d.getUTCFullYear() + "/" + p2(d.getUTCMonth() + 1) + "/" + p2(d.getUTCDate());
+const parseDate = (s) => new Date(Date.parse(s.replace(/\//g, "-") + "T00:00:00Z"));
+const addDays = (s, n) => fmtDate(new Date(parseDate(s).getTime() + n * 864e5));
+const dash = (s) => s.replace(/\//g, "-");
+const slash = (s) => s.slice(0, 10).replace(/-/g, "/");
+
+// ---------- 快取（KV，選用；過去日期不會變） ----------
+// 沒綁 KV 時只有記憶體暫存，Worker 閒置被回收就會消失
+let KV = null;
+const MEM = new Map();
+async function cget(key) {
+  if (MEM.has(key)) return MEM.get(key);
+  if (!KV) return null;
+  try {
+    const v = await KV.get(key, "json");
+    if (v) MEM.set(key, v);
+    return v;
+  } catch (_) { return null; }
+}
+async function cput(key, val) {
+  if (MEM.size > 1000) MEM.clear();
+  MEM.set(key, val);
+  if (!KV) return;
+  try { await KV.put(key, JSON.stringify(val)); } catch (_) {}
+}
+
+// ---------- 抓取：一次拿整段日期 ----------
+async function finmind(dataset, start, end) {
+  const q = new URLSearchParams({ dataset, data_id: "TX", start_date: dash(start), end_date: dash(end) });
+  let res;
+  for (let a = 0; a < 3; a++) {
+    res = await fetch(FINMIND + "?" + q, { headers: TOKEN ? { Authorization: "Bearer " + TOKEN } : {} });
+    if (res.status < 500) break;
+    await sleep(1000 * (a + 1));
+  }
+  let j = null;
+  try { j = await res.json(); } catch (_) {}
+  if (!res.ok || !j || !Array.isArray(j.data)) {
+    if (res.status === 402) throw new Error("查詢次數已達上限，請稍後再試");
+    throw new Error("資料暫時無法取得（" + res.status + "），請稍後再試");
+  }
+  return j.data;
+}
+
+// 外資臺股期貨每日交易（口數、契約金額千元）→ { "YYYY/MM/DD": {buyLots,buyAmt,sellLots,sellAmt} }
+async function fetchForeign(start, end, session) {
+  const night = session === "night";
+  if (night && !TOKEN) throw new Error("夜盤暫時無法查詢，請先看日盤");
+  const key = (night ? "fa|" : "fi|") + start + "|" + end;
+  const hit = await cget(key);
+  if (hit) return hit;
+  const data = await finmind("TaiwanFuturesInstitutionalInvestors" + (night ? "AfterHours" : ""), start, end);
+  const map = {};
+  for (const r of data) {
+    if (!String(r.institutional_investors).includes("外資")) continue;
+    const f = { buyLots: +r.long_deal_volume, buyAmt: +r.long_deal_amount, sellLots: +r.short_deal_volume, sellAmt: +r.short_deal_amount };
+    if (f.buyLots > 0 && f.sellLots > 0) map[slash(r.date)] = f;
+  }
+  if (end < todayStr() && map[end]) await cput(key, map); // 最後一天有資料才算完整，才記住
+  return map;
+}
+
+// 結算日日盤，以及結算日當晚 15:00 開始的夜盤
+// FinMind 把夜盤記在「下一個交易日」，所以要取結算日之後第一個有夜盤的日期
+async function fetchMarket(settle) {
+  const key = "fm|" + settle;
+  const hit = await cget(key);
+  if (hit) return hit;
+  const today = todayStr();
+  let out = { day: [], night: [] };
+  for (const n of [5, 20]) { // 連假時拉長範圍再找一次
+    const data = await finmind("TaiwanFuturesDaily", settle, addDays(settle, n));
+    const pick = (date, sess) => data
+      .filter((r) => slash(r.date) === date && r.trading_session === sess && /^\d{6}$/.test(r.contract_date) && r.max > 0)
+      .map((r) => ({ expiry: r.contract_date, high: r.max, low: r.min, last: r.close }));
+    const nd = data.filter((r) => r.trading_session === "after_market" && slash(r.date) > settle).map((r) => slash(r.date)).sort()[0];
+    out = { day: pick(settle, "position"), night: nd ? pick(nd, "after_market") : [] };
+    if (nd || !out.day.length || addDays(settle, n) >= today) break;
+  }
+  if (out.day.length && out.night.length) await cput(key, out);
+  return out;
+}
+
+// ---------- 結算日關鍵價 ----------
+function nextExpiry(date) { // 2026/10/21 → 202611
+  let y = +date.slice(0, 4), m = +date.slice(5, 7) + 1;
+  if (m > 12) { m = 1; y++; }
+  return y + p2(m);
+}
+
+function calcKey(dayRows, nightRows, expiry) {
+  const d = dayRows.find((r) => r.expiry === expiry);
+  if (!d) throw new Error("日盤找不到 " + expiry + " 合約（該日有：" + dayRows.map((r) => r.expiry).join("、") + "）");
+  const n = nightRows && nightRows.find((r) => r.expiry === expiry);
+  const ok = (v) => typeof v === "number";
+  const highs = [d.high, n && n.high].filter(ok), lows = [d.low, n && n.low].filter(ok);
+  if (!highs.length || !lows.length || !ok(d.last)) throw new Error("日盤高／低／收盤缺值");
+  const high = Math.max(...highs), low = Math.min(...lows), close = d.last;
+  const raw = (high + low + close * 2) / 4;
+  return {
+    contract: expiry, dayHigh: d.high, dayLow: d.low, dayClose: close,
+    nightHigh: n ? n.high : null, nightLow: n ? n.low : null, nightMissing: !n,
+    high, low, keyRaw: raw, key: Math.round(raw),
+  };
+}
+
+// ---------- 持倉更新 ----------
+// 同向加碼 → 加權平均；反向但未翻倉 → 成本不變；翻倉 → 剩餘部位用當日關鍵位置
+function step(pos, cost, net, px) {
+  if (pos === 0) return { pos: net, cost: px };
+  const np = pos + net;
+  if (Math.sign(pos) === Math.sign(net)) {
+    return { pos: np, cost: (Math.abs(pos) * cost + Math.abs(net) * px) / Math.abs(np) };
+  }
+  if (np === 0) return { pos: 0, cost: px };
+  if (Math.sign(np) === Math.sign(pos)) return { pos: np, cost };
+  return { pos: np, cost: px };
+}
+
+// ---------- 收集每日外資資料 ----------
+const isWeekend = (d) => d.getUTCDay() === 0 || d.getUTCDay() === 6;
+
+// 日盤：結算日 ~ 計算到，每個交易日一筆
+async function collectDay(settle, end) {
+  const map = await fetchForeign(settle, end, "day");
+  const items = [], skipped = [];
+  for (let date = settle; date <= end; date = addDays(date, 1)) {
+    if (isWeekend(parseDate(date))) continue;
+    if (map[date]) items.push({ date, f: map[date] }); else skipped.push(date);
+  }
+  return { items, skipped };
+}
+
+// 夜盤：資料日期是「歸屬的交易日」（隔天），這裡改用「夜盤開始那天」標示
+async function collectNight(settle, end) {
+  const today = todayStr();
+  let stop = addDays(end, 15);
+  if (stop > today) stop = today;
+  const map = await fetchForeign(addDays(settle, 1), stop, "night");
+  const items = [], skipped = [];
+  let label = settle;
+  for (let date = addDays(settle, 1); date <= stop; date = addDays(date, 1)) {
+    if (isWeekend(parseDate(date))) continue;
+    if (!map[date]) { if (date <= end) skipped.push(date); continue; }
+    items.push({ date: label, ahDate: date, f: map[date] });
+    label = date;
+    if (date >= end) break; // 已拿到「計算到」那天開始的夜盤
+  }
+  return { items, skipped };
+}
+
+// ---------- 逐日計算 ----------
+function buildRows(items, settle, key) {
+  const rows = [];
+  let pos = 0, cost = 0;
+  for (const { date, ahDate, f } of items) {
+    const buyCost = Math.round((f.buyAmt * 5) / f.buyLots); // 金額(千元)×1000 ÷ (口數×200) = 金額×5÷口數
+    const sellCost = Math.round((f.sellAmt * 5) / f.sellLots);
+    const net = f.buyLots - f.sellLots;
+    const afterCost = net >= 0 ? buyCost : sellCost; // 看沖銷口淨額取多或空的成本
+    const isSettle = date === settle;
+    const keyPrice = isSettle ? key : afterCost;
+    // 沖銷盈虧（點）：同向 → 0；沖銷口<0 → 沖掉口數×(關鍵位置−前外資均成本)；沖銷口>0 → 沖掉口數×(前外資均成本−關鍵位置)
+    let pnl = 0;
+    if (!isSettle && pos * net <= 0) {
+      const closed = Math.min(Math.abs(net), Math.abs(pos));
+      pnl = Math.round(net < 0 ? closed * (keyPrice - cost) : closed * (cost - keyPrice));
+    }
+    if (isSettle) { pos = net; cost = keyPrice; } // 結算日淨額當第 1 天
+    else ({ pos, cost } = step(pos, cost, net, keyPrice));
+    rows.push({
+      date, ...(ahDate ? { ahDate } : {}), isSettle, buyLots: f.buyLots, buyCost, sellLots: f.sellLots, sellCost,
+      net, afterCost, keyPrice, position: pos, avgCost: Math.round(cost), pnl,
+    });
+  }
+  return rows;
+}
+
+async function finmindCompute(settle, end, session = "day") {
+  const night = session === "night";
+  const { items, skipped } = night ? await collectNight(settle, end) : await collectDay(settle, end);
+  if (!items.length || items[0].date !== settle) {
+    throw new Error(night ? "結算日 " + settle + " 當晚的夜盤外資資料還沒公布，晚點再算" : settle + " 查不到外資資料（休市或尚未公布），請改選結算日");
+  }
+  const { day: dayRows, night: nightRows } = await fetchMarket(settle);
+  if (!dayRows.length) throw new Error(settle + " 日盤查無行情（休市或尚未公布），請改選結算日");
+  const info = { date: settle, ...calcKey(dayRows, nightRows, nextExpiry(settle)) };
+  if (night && info.nightMissing) throw new Error("結算日 " + settle + " 的夜盤行情尚未公布，關鍵價還不確定，晚點再算");
+  return { session, settle: info, rows: buildRows(items, settle, info.key), skipped };
+}
+
+// ====================================================================
+// 來源一：期交所網頁（原本的抓法）
+// ====================================================================
+const taifexCompute = (() => {
+const DAILY = "https://www.taifex.com.tw/cht/3/futDailyMarketReport"; // 期貨每日行情
+const INST = "https://www.taifex.com.tw/cht/3/futContractsDate"; // 三大法人-區分各期貨契約（日盤）
+const INST_AH = "https://www.taifex.com.tw/cht/3/futContractsDateAh"; // 三大法人-區分各期貨契約（夜盤／盤後，只有交易口數與金額）
+
+const HEADER_MAP = {
+  契約: "contract", "到期月份(週別)": "expiry", 開盤價: "open", 最高價: "high", 最低價: "low",
+  最後成交價: "last", 漲跌價: "change", "漲跌%": "changePct",
+  盤後交易時段成交量: "volumeAfterHours", 一般交易時段成交量: "volumeRegular",
+  合計成交量: "volumeTotal", 成交量: "volume", 結算價: "settlement", 未沖銷契約量: "openInterest",
+  最後最佳買價: "bestBid", 最後最佳賣價: "bestAsk", 歷史最高價: "historyHigh", 歷史最低價: "historyLow",
+};
+
+const clean = (s) => s.replace(/\s+/g, " ").trim();
+const headerKey = (s, i) => HEADER_MAP[clean(s).replace(/[*\s]/g, "")] || "col" + i;
+function toNumber(s) {
+  const t = clean(s).replace(/[▼▲▽△]/g, "").replace(/[,%]/g, "");
+  if (t === "" || t === "-") return null;
+  const n = Number(t);
+  return Number.isNaN(n) ? null : n;
+}
+// ---------- 極簡 HTML 表格解析（取代 cheerio） ----------
+// 回傳 { tables: [{rows}], rows }；rows 依 <tr> 出現順序；每列 {cells:[{tag, text}]}
+const ENT = { nbsp: " ", amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
+const decode = (s) =>
+  s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e) => {
+    if (e[0] === "#") {
+      const n = e[1].toLowerCase() === "x" ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+      try { return String.fromCodePoint(n); } catch (_) { return m; }
+    }
+    const v = ENT[e.toLowerCase()];
+    return v === undefined ? m : v;
+  });
+
+function parseTables(html) {
+  html = html.replace(/<!--[\s\S]*?-->/g, "").replace(/<(script|style)\b[\s\S]*?<\/\1\s*>/gi, "");
+  const tables = [], rows = [], stack = [];
+  const re = /<(\/?)(table|tr|td|th)\b[^>]*>/gi;
+  const top = () => stack[stack.length - 1];
+  const endCell = () => {
+    const t = top();
+    if (t && t.cell) { t.cell.text = clean(decode(t.cell.buf)); delete t.cell.buf; t.cell = null; }
+  };
+  const addText = (chunk) => {
+    const t = top();
+    if (t && t.cell) t.cell.buf += chunk.replace(/<[^>]*>/g, "");
+  };
+  let last = 0, m;
+  while ((m = re.exec(html))) {
+    addText(html.slice(last, m.index));
+    last = re.lastIndex;
+    const close = m[1] === "/", tag = m[2].toLowerCase();
+    if (tag === "table") {
+      if (close) { endCell(); if (top()) top().row = null; stack.pop(); }
+      else { const t = { rows: [], row: null, cell: null }; stack.push(t); tables.push(t); }
+    } else if (!top()) {
+      continue;
+    } else if (tag === "tr") {
+      endCell();
+      top().row = null;
+      if (!close) { const r = { cells: [] }; top().row = r; top().rows.push(r); rows.push(r); }
+    } else if (close) {
+      endCell();
+    } else {
+      endCell();
+      if (!top().row) { const r = { cells: [] }; top().row = r; top().rows.push(r); rows.push(r); }
+      const c = { tag, text: "", buf: "" };
+      top().row.cells.push(c);
+      top().cell = c;
+    }
+  }
+  addText(html.slice(last));
+  while (stack.length) { endCell(); stack.pop(); }
+  return { tables, rows };
+}
+
+// 只取「含關鍵字的那張表」來解析（整頁解析很耗 CPU，免費方案每次請求只有 10ms）
+function focus(html, marker) {
+  const i = html.indexOf(marker);
+  if (i < 0) return html;
+  const s = html.lastIndexOf("<table", i);
+  const e = html.indexOf("</table>", i);
+  return html.slice(s < 0 ? 0 : s, e < 0 ? html.length : e + 8);
+}
+
+// ---------- 抓取（逐一 + 重試，避免期交所限流 429） ----------
+async function post(url, params) {
+  let res;
+  for (let a = 0; a < 4; a++) {
+    res = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded", "User-Agent": "Mozilla/5.0", Referer: url },
+      body: new URLSearchParams(params),
+    });
+    if (res.status === 429 || res.status >= 500) { await sleep(2000 * (a + 1)); continue; }
+    break;
+  }
+  if (!res.ok) {
+    const e = new Error("資料暫時無法取得（" + res.status + "）");
+    e.blocked = true; // 交給外層改用 FinMind
+    throw e;
+  }
+  const text = await res.text();
+  await sleep(300);
+  return text;
+}
+
+// ---------- 期貨每日行情：session "0" 日盤(一般)、"1" 夜盤(盤後) ----------
+async function fetchMarket(date, session) {
+  const key = "m|" + date + "|" + session;
+  const hit = await cget(key);
+  if (hit) return hit;
+  const html = await post(DAILY, {
+    queryType: "2", marketCode: session, dateaddcnt: "", commodity_id: "TX", commodity_id2: "",
+    queryDate: date, MarketCode: session, commodity_idt: "TX", commodity_id2t: "", commodity_id2t2: "",
+  });
+  const small = focus(html, "未沖銷契約量");
+  let rows = parseMarket(small);
+  if (!rows.length && small !== html) rows = parseMarket(html);
+  if (rows.length && date < todayStr()) await cput(key, rows);
+  return rows;
+}
+function parseMarket(html) {
+  const { tables } = parseTables(html);
+  const table = tables
+    .filter((t) => {
+      const x = t.rows.map((r) => r.cells.map((c) => c.text).join(" ")).join(" ");
+      return x.includes("結算價") && x.includes("未沖銷契約量");
+    })
+    .pop();
+  if (!table) return [];
+  const headerTr = table.rows.find((r) => r.cells.filter((c) => c.tag === "th").length >= 10);
+  if (!headerTr) return [];
+  const keys = headerTr.cells.filter((c) => c.tag === "th").map((c, i) => headerKey(c.text, i));
+
+  const rows = [];
+  for (const tr of table.rows) {
+    const cells = tr.cells.filter((c) => c.tag === "td").map((c) => c.text);
+    if (!cells.length || cells.some((c) => c.includes("小計"))) continue;
+    if (cells[0] !== "TX" || cells.length !== keys.length || !/^\d{6}$/.test(cells[1])) continue; // 排除價差單
+    const row = {};
+    keys.forEach((k, i) => { row[k] = i < 2 ? cells[i] : toNumber(cells[i]); });
+    rows.push(row);
+  }
+  return rows;
+}
+
+// ---------- 三大法人：外資 臺股期貨 當日交易 買/賣 口數與契約金額(千元) ----------
+// session "day"：日盤表（交易 6 欄 + 未平倉 6 欄 = 12 個數字欄）
+// session "night"：夜盤表 futContractsDateAh（只有交易 6 欄）。日期是該段夜盤「歸屬的交易日」
+//   例：2026/11/23（一）的夜盤資料 = 11/20（五）15:00 ~ 11/21 05:00 那段
+async function fetchForeign(date, session = "day") {
+  const night = session === "night";
+  const key = (night ? "a|" : "i|") + date;
+  const hit = await cget(key);
+  if (hit) return hit;
+  const html = await post(night ? INST_AH : INST, { queryType: "1", goDay: "", doQuery: "1", dateaddcnt: "", queryDate: date, commodityId: "" });
+  const nCols = night ? 6 : 12;
+  const small = focus(html, "身份別");
+  let found = parseForeign(small, nCols);
+  if (!found && small !== html) found = parseForeign(html, nCols);
+  if (!found || found.buyLots + found.sellLots === 0) return null; // 休市 / 尚未公布
+  if (date < todayStr()) await cput(key, found);
+  return found;
+}
+function parseForeign(html, nCols = 12) {
+  const { rows: trs } = parseTables(html);
+  let product = "";
+  let found = null;
+  for (const tr of trs) {
+    const cells = tr.cells.map((c) => c.text);
+    if (cells.length < nCols + 1) continue;
+    const tail = cells.slice(-nCols);
+    if (!tail.every((c) => /^(-?[\d,]+|-)$/.test(c))) continue; // 當日未平倉尚未揭露時欄位是 "-"
+    if (cells.length >= nCols + 3) product = cells[cells.length - nCols - 2]; // 第一列才有「序號、商品名稱」(rowspan)
+    const who = cells[cells.length - nCols - 1];
+    if (/^[臺台]股期貨$/.test(product) && who.includes("外資") && !found) {
+      const n = tail.map(toNumber);
+      if (n.slice(0, 4).some((v) => v == null)) continue; // 交易口數／金額必須有值
+      found = { buyLots: n[0], buyAmt: n[1], sellLots: n[2], sellAmt: n[3] };
+    }
+  }
+  return found;
+}
+
+// 日盤：結算日 ~ 計算到，每個交易日一筆
+async function collectDay(settle, end, first) {
+  const items = [], skipped = [];
+  const stop = parseDate(end).getTime();
+  for (let t = parseDate(settle).getTime(); t <= stop; t += 864e5) {
+    const d = new Date(t);
+    if (isWeekend(d)) continue;
+    const date = fmtDate(d);
+    const f = date === settle && first ? first : await fetchForeign(date, "day");
+    if (!f) { skipped.push(date); continue; }
+    items.push({ date, f });
+  }
+  return { items, skipped };
+}
+
+// 夜盤：期交所夜盤表的日期是「歸屬的交易日」（隔天），這裡改用「夜盤開始那天」標示：
+//   夜盤表 11/19 = 11/18 15:00 開始那段 → 標成 11/18（結算日當晚，結算日關鍵價要等它收盤才確定）
+//   所以第 k 筆夜盤資料標成前一個交易日；第一筆標成結算日
+async function collectNight(settle, end) {
+  const items = [], skipped = [];
+  const today = todayStr(), stop = parseDate(end).getTime();
+  let label = settle;
+  for (let t = parseDate(settle).getTime() + 864e5; t <= stop + 15 * 864e5; t += 864e5) {
+    const d = new Date(t);
+    const date = fmtDate(d);
+    if (date > today) break; // 還沒發生
+    if (isWeekend(d)) continue;
+    const f = await fetchForeign(date, "night");
+    if (!f) { if (t <= stop) skipped.push(date); continue; }
+    items.push({ date: label, ahDate: date, f });
+    label = date;
+    if (t >= stop) break; // 已拿到「計算到」那天開始的夜盤
+  }
+  return { items, skipped };
+}
+
+async function compute(settle, end, session = "day") {
+  const night = session === "night";
+  let first = null;
+  if (!night) { // 日盤：先確認結算日有資料，免得白抓行情
+    first = await fetchForeign(settle, "day");
+    if (!first) throw new Error(settle + " 查不到外資資料（休市或尚未公布），請改選結算日");
+  }
+  const expiry = nextExpiry(settle);
+  const dayRows = await fetchMarket(settle, "0");
+  if (!dayRows.length) throw new Error(settle + " 日盤查無資料（休市或尚未收盤），請改選結算日");
+  const nightRows = await fetchMarket(settle, "1");
+  const info = { date: settle, ...calcKey(dayRows, nightRows, expiry) };
+  if (night && info.nightMissing) throw new Error("結算日 " + settle + " 的夜盤還沒收盤（或尚未公布），關鍵價還不確定，等明天早上再算夜盤");
+  const { items, skipped } = night ? await collectNight(settle, end) : await collectDay(settle, end, first);
+  if (!items.length || items[0].date !== settle) {
+    throw new Error(night ? "結算日 " + settle + " 當晚的夜盤外資資料還沒公布，等明天早上再算" : settle + " 查不到外資資料");
+  }
+  return { session, settle: info, rows: buildRows(items, settle, info.key), skipped };
+}
+
+return compute;
+})();
+
+// ---------- 選來源：先試期交所；被擋就記住 1 小時，這段時間直接用 FinMind ----------
+const BLOCK_MS = 3600e3;
+async function compute(settle, end, session) {
+  const until = (await cget("taifex_block")) || 0;
+  if (Date.now() >= until) {
+    try { return await taifexCompute(settle, end, session); }
+    catch (e) {
+      if (!e.blocked) throw e;
+      await cput("taifex_block", Date.now() + BLOCK_MS);
+    }
+  }
+  if (session === "night" && !TOKEN) throw new Error("夜盤暫時無法查詢，請先看日盤");
+  return finmindCompute(settle, end, session);
+}
+
+// ---------- HTTP ----------
+const CORS = {
+  "Access-Control-Allow-Origin": "*", // 想限制只給你的 GitHub Pages：改成 "https://你的帳號.github.io"
+  "Access-Control-Allow-Methods": "GET, OPTIONS",
+  "Access-Control-Allow-Headers": "*",
+};
+const json = (obj, status = 200) =>
+  new Response(JSON.stringify(obj), { status, headers: { "Content-Type": "application/json; charset=utf-8", ...CORS } });
+
+export default {
+  async fetch(req, env) {
+    KV = (env && env.CACHE) || null;
+    TOKEN = (env && env.FINMIND_TOKEN) || "";
+    if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
+    const u = new URL(req.url);
+    if (u.pathname === "/" || u.pathname === "/index.html") {
+      return new Response(INDEX_HTML, { headers: { "Content-Type": "text/html; charset=utf-8" } });
+    }
+    if (u.pathname !== "/api/key") return new Response("Not found", { status: 404, headers: CORS });
+    try {
+      const settle = u.searchParams.get("settle") || "";
+      const end = u.searchParams.get("end") || todayStr();
+      if (!okDate(settle) || !okDate(end)) return json({ error: "日期格式需為 YYYY/MM/DD" }, 400);
+      if (end < settle) return json({ error: "結束日不能早於結算日" }, 400);
+      const session = u.searchParams.get("session") === "night" ? "night" : "day";
+      return json(await compute(settle, end, session));
+    } catch (e) {
+      return json({ error: String((e && e.message) || e) });
+    }
+  },
+};
